@@ -1,0 +1,12 @@
+services:
+  fraud-sentinel:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      FRAUD_SECRET_KEY: change-me-to-a-long-random-string
+    volumes:
+      - fraud-data:/app/instance
+    restart: unless-stopped
+volumes:
+  fraud-data:

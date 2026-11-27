@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Report {{ start }} to {{ end }}{% endblock %}
+{% block content %}
+<div class="top">
+  <div class="t"><span class="eyebrow">Insight · fraud report</span><h1>{{ start.strftime('%d %b %Y') }} – {{ end.strftime('%d %b %Y') }}</h1>
+  <p class="muted">Generated {{ generated }} by {{ g.user.full_name or g.user.username }}</p></div>
+  <div class="actions no-print">
+    <button class="btn" type="button" onclick="window.print()" id="print">Print / save as PDF</button>
+    <a class="btn sec" href="{{ url_for('report_export', start=start, end=end, kind='alerts') }}" id="csv-alerts">Alerts CSV</a>
+    <a class="btn sec" href="{{ url_for('report_export', start=start, end=end) }}">All transactions CSV</a>
+  </div>
+</div>
+
+<form class="panel toolbar no-print" method="get">
+  <label for="start">From<input type="date" id="start" name="start" value="{{ start }}"></label>
+  <label for="end">To<input type="date" id="end" name="end" value="{{ end }}"></label>
+  <button class="btn sec" type="submit">Update</button>
+  <span class="muted" style="font-size:.8rem">Quick:
+    {% for n, lbl in [(7,'7 days'),(30,'30 days'),(90,'90 days')] %}<a href="{{ url_for('reports', days=n) }}" data-days="{{ n }}" class="quick">{{ lbl }}</a>{{ ' · ' if not loop.last }}{% endfor %}</span>
+</form>
+
+<section class="panel kpis">
+  <div class="kpi"><span class="eyebrow">Transactions</span><span class="v">{{ s.n|num }}</span><span class="d">volume {{ s.volume|num(0) }}</span></div>
+  <div class="kpi"><span class="eyebrow">Flagged</span><span class="v">{{ s.flagged|num }}</span><span class="d">{{ (s.flagged / s.n)|pct(2) if s.n else '—' }} of traffic</span></div>
+  <div class="kpi hot"><span class="eyebrow">Confirmed fraud</span><span class="v">{{ s.tp + s.fn }}</span><span class="d">{{ s.fn }} were missed by the model</span></div>
+  <div class="kpi"><span class="eyebrow">Fraud amount</span><span class="v">{{ s.fraud_amount|num(0) }}</span><span class="d">confirmed cases</span></div>
+  <div class="kpi"><span class="eyebrow">Alert precision</span><span class="v">{{ prec|pct if prec is not none else '—' }}</span><span class="d">{{ s.pending }} still pending</span></div>
+</section>
+
+<div class="grid2">
+  <section class="panel">
+    <div class="phead"><h2>By day</h2></div>
+    {% if daily %}<div class="tw"><table><thead><tr><th>Day</th><th class="num">Scored</th><th class="num">Flagged</th><th class="num">Confirmed</th><th class="num">False alarms</th></tr></thead>
+    <tbody>{% for d in daily %}<tr><td class="mono">{{ d.d }}</td><td class="num">{{ d.n }}</td><td class="num">{{ d.f }}</td><td class="num">{{ d.c }}</td><td class="num">{{ d.fa }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<div class="empty">No transactions in this period.</div>{% endif %}
+  </section>
+  <section class="panel">
+    <div class="phead"><h2>By source</h2></div>
+    {% if by_source %}<div class="tw"><table><thead><tr><th>Source</th><th class="num">Scored</th><th class="num">Flagged</th></tr></thead>
+    <tbody>{% for r in by_source %}<tr><td>{{ {'manual':'Manual check','batch':'Batch upload','api':'API','stream':'Live feed'}.get(r.source, r.source) }}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.f }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<div class="empty">—</div>{% endif %}
+    <div class="phead" style="margin-top:20px"><h2>Riskiest cards</h2></div>
+    {% if cards %}<div class="tw"><table><thead><tr><th>Card</th><th class="num">Txns</th><th class="num">Flagged</th><th class="num">Fraud</th></tr></thead>
+    <tbody>{% for c in cards %}<tr><td><a href="{{ url_for('card_detail', card_id=c.card_id) }}">{{ c.card_id }}</a></td><td class="num">{{ c.n }}</td><td class="num">{{ c.f }}</td><td class="num">{{ c.c }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<div class="empty">No flagged cards.</div>{% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <div class="phead"><h2>Largest confirmed frauds</h2><span class="eyebrow">top 20 by amount</span></div>
+  {% if frauds %}<div class="tw"><table><thead><tr><th>#</th><th>Reference</th><th>Card</th><th class="num">Amount</th><th class="num">Score</th><th>Caught?</th><th>Reviewed (UTC)</th></tr></thead>
+  <tbody>{% for t in frauds %}<tr><td><a href="{{ url_for('transaction', tid=t.id) }}">{{ t.id }}</a></td><td class="mono">{{ t.reference or '—' }}</td><td>{{ t.card_id or '—' }}</td><td class="num">{{ t.amount|num(2) }}</td><td class="num">{{ t.probability|pct }}</td><td>{{ 'Flagged' if t.flagged else 'Missed' }}</td><td class="mono" style="font-size:.78rem">{{ t.reviewed_at or '—' }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty">No confirmed fraud in this period.</div>{% endif %}
+</section>
+<script>
+document.querySelectorAll('.quick').forEach(function(a){a.onclick=function(e){e.preventDefault();
+  var end=new Date(),st=new Date();st.setDate(end.getDate()-(+a.dataset.days-1));
+  function f(d){return d.toISOString().slice(0,10)}location.href='?start='+f(st)+'&end='+f(end)}});
+</script>
+{% endblock %}

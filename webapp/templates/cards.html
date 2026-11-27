@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Cards{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Monitor · per cardholder</span><h1>Cards</h1>
+<p class="muted">Every card seen in scored traffic, riskiest first. Open one to see its history or block it.</p></div></div>
+
+<div class="filters">
+  <form method="get"><input name="q" value="{{ q }}" placeholder="Search card ID" aria-label="Search card ID"><button class="btn sec" type="submit">Search</button>{% if q %}<a class="btn sec" href="{{ url_for('cards') }}">Clear</a>{% endif %}</form>
+  <span class="muted" style="font-size:.85rem">{{ blocked|length }} blocked</span>
+</div>
+
+<section class="panel">
+  {% if rows %}<div class="tw"><table><thead><tr><th>Card</th><th class="num">Transactions</th><th class="num">Flagged</th><th class="num">Confirmed fraud</th><th class="num">Total amount</th><th class="num">Highest score</th><th>Last seen (UTC)</th></tr></thead>
+  <tbody>{% for r in rows %}<tr class="rowlink" onclick="location.href='{{ url_for('card_detail', card_id=r.card_id) }}'">
+    <td><a href="{{ url_for('card_detail', card_id=r.card_id) }}"><b>{{ r.card_id }}</b></a>{% if r.card_id in blocked %} <span class="pill r-high">Blocked</span>{% endif %}</td>
+    <td class="num">{{ r.n }}</td><td class="num">{{ r.f }}</td><td class="num">{{ r.c }}</td><td class="num">{{ r.amt|num(2) }}</td>
+    <td class="num">{{ r.maxp|pct }}</td><td class="mono muted" style="font-size:.78rem">{{ r.last[:16] }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty"><b>No cards yet</b>Transactions with a card ID (batch column <code>card_id</code>, the check form, the API or the live feed) appear here.</div>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="top">
+  <div class="t"><span class="eyebrow">Overview</span><h1>Good to see you, {{ (g.user.full_name or g.user.username).split()[0] }}</h1></div>
+  <div class="actions"><a class="btn sec" href="{{ url_for('batch') }}">Upload CSV</a><a class="btn" href="{{ url_for('check') }}">Check a transaction</a></div>
+</div>
+
+<section class="panel kpis">
+  <div class="kpi"><span class="eyebrow">Scored</span><span class="v">{{ s.total|num }}</span><span class="d">transactions to date</span></div>
+  <div class="kpi"><span class="eyebrow">Flagged</span><span class="v">{{ s.flagged|num }}</span><span class="d">{{ (s.flagged / s.total)|pct(2) if s.total else '—' }} of traffic</span></div>
+  <div class="kpi hot"><span class="eyebrow">Pending review</span><span class="v">{{ s.pending|num }}</span><span class="d"><a href="{{ url_for('alerts') }}">Open alert queue</a></span></div>
+  <div class="kpi"><span class="eyebrow">Confirmed fraud</span><span class="v">{{ s.confirmed|num }}</span><span class="d">amount {{ s.fraud_amount|num(2) }}</span></div>
+  <div class="kpi"><span class="eyebrow">Alert hit rate</span><span class="v">{{ hit_rate|pct if hit_rate is not none else '—' }}</span><span class="d">confirmed ÷ reviewed</span></div>
+</section>
+
+<div class="grid2">
+  <section class="panel">
+    <div class="phead"><h2>Last 14 days</h2><span class="eyebrow">scored vs flagged</span></div>
+    <div class="bars">
+      {% for d in days %}<div class="bar" title="{{ d.d }}: {{ d.n }} scored, {{ d.f }} flagged">
+        <div class="n" style="height:{{ (d.n / max_n * 100) if d.n else 0 }}%">{% if d.f %}<div class="f" style="height:{{ [d.f / d.n * 100, 6]|max }}%"></div>{% endif %}</div>
+      </div>{% endfor %}
+    </div>
+    <div class="barlbl">{% for d in days %}<span>{{ d.d[3:] }}</span>{% endfor %}</div>
+    <div class="legend"><span><i style="background:var(--legit-soft)"></i>Scored</span><span><i style="background:var(--alert)"></i>Flagged share</span>{% if thr %}<span class="mono">threshold {{ '%.3f'|format(thr) }}</span>{% endif %}</div>
+  </section>
+
+  <section class="panel">
+    <div class="phead"><h2>Latest alerts</h2><a href="{{ url_for('alerts', status='all') }}" style="font-size:.85rem">View all</a></div>
+    {% if recent %}
+    <div class="tw"><table><tbody>
+      {% for t in recent %}<tr>
+        <td><a class="rowlink" href="{{ url_for('transaction', tid=t.id) }}">#{{ t.id }}</a><div class="muted mono" style="font-size:.72rem">{{ t.reference or t.source }}</div></td>
+        <td style="width:90px">{{ m.meter(t.probability, t.risk) }}</td>
+        <td class="num">{{ t.probability|pct }}</td>
+        <td>{{ m.status(t.status) }}</td>
+      </tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}
+    <div class="empty"><b>No alerts yet</b><span>Check a transaction or upload a CSV to start scoring.</span><a class="btn sm" href="{{ url_for('batch') }}">Upload sample CSV</a></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,4 @@
+instance/
+__pycache__/
+.pytest_cache/
+data/*.csv

@@ -1,0 +1,83 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Live feed{% endblock %}
+{% block content %}
+<div class="top">
+  <div class="t"><span class="eyebrow">Monitor · simulated stream</span><h1>Live transaction feed</h1>
+  <p class="muted">Transactions arrive one by one and are scored as they come in, the way a card network would send them. Flagged ones go straight to the alert queue.</p></div>
+  <div class="ctrl">
+    <select id="speed" aria-label="Speed"><option value="2500">Slow</option><option value="1200" selected>Normal</option><option value="500">Fast</option></select>
+    <button class="btn" type="button" id="toggle">Pause</button>
+  </div>
+</div>
+
+<section class="panel kpis four">
+  <div class="kpi"><span class="eyebrow">Streamed today</span><span class="v" id="k-today">0</span><span class="d">this session and earlier</span></div>
+  <div class="kpi hot"><span class="eyebrow">Flagged today</span><span class="v" id="k-flag">0</span><span class="d">model or rule hits</span></div>
+  <div class="kpi"><span class="eyebrow">This session</span><span class="v" id="k-sess">0</span><span class="d"><span id="k-sessf">0</span> flagged</span></div>
+  <div class="kpi"><span class="eyebrow">Waiting review</span><span class="v" id="k-pend">{{ pending_count }}</span><span class="d"><a href="{{ url_for('alerts') }}">open queue</a></span></div>
+</section>
+
+<div class="grid2">
+  <section class="panel">
+    <div class="phead"><h2>Incoming</h2><span class="eyebrow mono">threshold {{ '%.3f'|format(thr) }}</span></div>
+    <div class="feed" id="feed" aria-live="polite">
+      {% for t in recent %}
+      <a class="tx {{ 'hit' if t.flagged }}" href="{{ url_for('transaction', tid=t.id) }}">
+        <span class="ic">{{ 'FR' if t.flagged else 'OK' }}</span>
+        <span><b>{{ t.reference }}</b><small>{{ t.card_id or '' }} · {{ t.created_at[11:19] }}</small></span>
+        <span class="mono hide-sm">{{ t.amount|num(2) }}</span>
+        <span class="mono" style="min-width:58px;text-align:right">{{ t.probability|pct }}</span>
+      </a>{% else %}<div class="empty" id="empty"><b>Starting the stream…</b>Transactions appear here as they arrive.</div>{% endfor %}
+    </div>
+  </section>
+  <section class="panel">
+    <div class="phead"><h2>Latest flagged</h2><span class="eyebrow">this session</span></div>
+    <div id="hits"><div class="empty">Roughly 1 in 17 streamed transactions is fraud. Caught ones land here.</div></div>
+    <p class="muted" style="font-size:.78rem;margin-top:12px">The stream replays held-out samples from the training data, with about 6% fraud so there's something to see. Real traffic has far less.</p>
+  </section>
+</div>
+<script>
+(function(){
+  var csrf=document.querySelector('meta[name=csrf-token]').content;
+  var feed=document.getElementById('feed'),hits=document.getElementById('hits'),btn=document.getElementById('toggle'),speed=document.getElementById('speed');
+  var running=true,timer=null,sess=0,sessf=0,busy=false,fails=0,firstHit=true;
+  function fmt(n){return n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}
+  function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+  function row(d){
+    var a=el('a','tx'+(d.flagged?' hit':''));a.href=d.url;
+    a.appendChild(el('span','ic',d.flagged?'FR':'OK'));
+    var s=el('span');s.appendChild(el('b',null,d.reference));
+    s.appendChild(el('small',null,d.card_id+' · hour '+d.hour+(d.rules.length?' · rule: '+d.rules.join(', '):'')));a.appendChild(s);
+    a.appendChild(el('span','mono hide-sm',fmt(d.amount)));
+    var p=el('span','mono',(d.probability*100).toFixed(1)+'%');p.style.minWidth='58px';p.style.textAlign='right';a.appendChild(p);
+    return a;
+  }
+  function tick(){
+    if(!running||busy)return;busy=true;
+    fetch('{{ url_for("live_tick") }}',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}'})
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+    .then(function(d){
+      fails=0;var e=document.getElementById('empty');if(e)e.remove();
+      feed.insertBefore(row(d),feed.firstChild);
+      while(feed.children.length>14)feed.removeChild(feed.lastChild);
+      sess++;if(d.flagged){sessf++;if(firstHit){hits.innerHTML='';firstHit=false}
+        hits.insertBefore(row(d),hits.firstChild);while(hits.children.length>6)hits.removeChild(hits.lastChild);
+        hits.classList.add('feed');}
+      document.getElementById('k-today').textContent=d.today;
+      document.getElementById('k-flag').textContent=d.today_flagged;
+      document.getElementById('k-sess').textContent=sess;
+      document.getElementById('k-sessf').textContent=sessf;
+      document.getElementById('k-pend').textContent=d.pending;
+      var b=document.getElementById('nav-pending');if(b){b.textContent=d.pending;b.hidden=!d.pending}
+    })
+    .catch(function(){if(++fails>=3){running=false;btn.textContent='Resume';}})
+    .finally(function(){busy=false});
+  }
+  function start(){clearInterval(timer);timer=setInterval(tick,+speed.value);tick()}
+  btn.onclick=function(){running=!running;btn.textContent=running?'Pause':'Resume';if(running){fails=0;start()}};
+  speed.onchange=start;
+  document.addEventListener('visibilitychange',function(){if(document.hidden){clearInterval(timer)}else if(running){start()}});
+  start();
+})();
+</script>
+{% endblock %}

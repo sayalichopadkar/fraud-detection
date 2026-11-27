@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Manage</span><h1>Audit log</h1><p class="muted">Last 200 security and review events.</p></div></div>
+<section class="panel"><div class="tw"><table>
+  <thead><tr><th>When (UTC)</th><th>User</th><th>Action</th><th>Detail</th><th>IP</th></tr></thead>
+  <tbody>{% for a in rows %}<tr><td class="mono muted" style="font-size:.78rem">{{ a.created_at }}</td><td>{{ a.username or '—' }}</td>
+  <td><span class="pill {{ 's-confirmed' if 'failed' in a.action else 's-false_alarm' }}">{{ a.action }}</span></td><td>{{ a.detail or '' }}</td><td class="mono muted" style="font-size:.78rem">{{ a.ip or '' }}</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

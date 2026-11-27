@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}{% endblock %} · Fraud Sentinel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+{% block head %}{% endblock %}
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<script>try{var t=localStorage.getItem('fs-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+{% block body %}
+<div class="shell">
+  <aside class="side">
+    <a class="logo" href="{{ url_for('dashboard') }}">{% include "_cube.html" %}<span><b>Fraud Sentinel</b><small>Holo Vault</small></span></a>
+    {% set ep = request.endpoint %}
+    <nav class="nav">
+      <span class="sep">Monitor</span>
+      <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep=='dashboard' }}">Dashboard</a>
+      <a href="{{ url_for('live') }}" class="{{ 'on' if ep=='live' }}">Live feed <span class="dot-live"></span></a>
+      <a href="{{ url_for('alerts') }}" class="{{ 'on' if ep in ('alerts','transaction') }}">Alerts <span class="badge" id="nav-pending" {% if not pending_count %}hidden{% endif %}>{{ pending_count }}</span></a>
+      <a href="{{ url_for('transactions') }}" class="{{ 'on' if ep=='transactions' }}">All transactions</a>
+      <a href="{{ url_for('cards') }}" class="{{ 'on' if ep in ('cards','card_detail') }}">Cards</a>
+      <a href="{{ url_for('notifications') }}" class="{{ 'on' if ep=='notifications' }}">Notifications {% if notif_count %}<span class="badge">{{ notif_count }}</span>{% endif %}</a>
+      <span class="sep">Score</span>
+      <a href="{{ url_for('check') }}" class="{{ 'on' if ep=='check' }}">Check transaction</a>
+      <a href="{{ url_for('whatif') }}" class="{{ 'on' if ep=='whatif' }}">What-if explorer</a>
+      <a href="{{ url_for('batch') }}" class="{{ 'on' if ep in ('batch','batch_detail') }}">Batch upload</a>
+      <span class="sep">Insight</span>
+      <a href="{{ url_for('monitoring') }}" class="{{ 'on' if ep=='monitoring' }}">Monitoring</a>
+      <a href="{{ url_for('reports') }}" class="{{ 'on' if ep=='reports' }}">Reports</a>
+      <span class="sep">Manage</span>
+      <a href="{{ url_for('model') }}" class="{{ 'on' if ep=='model' }}">Model</a>
+      <a href="{{ url_for('rules_page') }}" class="{{ 'on' if ep=='rules_page' }}">Rules</a>
+      {% if g.user.role == 'admin' %}
+      <a href="{{ url_for('users') }}" class="{{ 'on' if ep=='users' }}">Users</a>
+      <a href="{{ url_for('settings') }}" class="{{ 'on' if ep=='settings' }}">Email alerts</a>
+      <a href="{{ url_for('audit_log') }}" class="{{ 'on' if ep=='audit_log' }}">Audit log</a>
+      {% endif %}
+      <a href="{{ url_for('profile') }}" class="{{ 'on' if ep=='profile' }}">Profile &amp; security</a>
+    </nav>
+    <div class="me">
+      <div class="who"><span class="av">{{ (g.user.full_name or g.user.username)[:2]|upper }}</span><span><b>{{ g.user.full_name or g.user.username }}</b>{{ g.user.role|capitalize }}</span></div>
+      <div class="row">
+        <button class="ghost" type="button" id="theme" aria-label="Switch light or dark theme">Theme</button>
+        <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="ghost" type="submit">Sign out</button></form>
+      </div>
+    </div>
+  </aside>
+  <main class="main">
+    {% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}
+    <div class="flash" role="status">{% for c, m in msgs %}<div class="msg {{ c }}">{{ m }}</div>{% endfor %}</div>
+    {% endif %}{% endwith %}
+    {% if not model_ready %}<div class="msg error">The model is not loaded{% if model_error %}: {{ model_error }}{% endif %}. Run <code>python main.py</code>, then restart the app.</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+<script src="{{ url_for('static', filename='app3d.js') }}"></script>
+</body>
+</html>

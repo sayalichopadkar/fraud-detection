@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Manage</span><h1>Users</h1><p class="muted">Approve sign-ups, change roles, reset passwords.</p></div></div>
+{% if error %}<div class="msg error" role="alert">{{ error }}</div>{% endif %}
+<section class="panel">
+  <div class="tw"><table><thead><tr><th>User</th><th>Role</th><th>Status</th><th>Last sign-in (UTC)</th><th>Actions</th></tr></thead>
+  <tbody>{% for u in rows %}<tr>
+    <td><b>{{ u.username }}</b>{% if u.totp_secret %} <span class="pill s-cleared" title="Two-factor sign-in on">2FA</span>{% endif %}<div class="muted" style="font-size:.8rem">{{ u.full_name }}</div></td>
+    <td>{{ u.role|capitalize }}</td>
+    <td>{% if u.active %}<span class="pill s-active">Active</span>{% else %}<span class="pill s-pending">Awaiting approval / inactive</span>{% endif %}</td>
+    <td class="mono muted" style="font-size:.78rem">{{ u.last_login or 'never' }}</td>
+    <td>{% if u.id != g.user.id %}
+      <form method="post" class="actions" style="gap:6px">{{ m.csrf() }}<input type="hidden" name="user_id" value="{{ u.id }}">
+        <button class="btn sm {{ 'sec' if u.active else 'good' }}" name="action" value="toggle" id="toggle-{{ u.username }}">{{ 'Deactivate' if u.active else 'Approve' }}</button>
+        <button class="btn sec sm" name="action" value="role">Make {{ 'analyst' if u.role=='admin' else 'admin' }}</button>
+        <button class="btn sec sm" name="action" value="reset">Reset password</button>
+        {% if u.totp_secret %}<button class="btn sec sm" name="action" value="reset_2fa">Reset 2FA</button>{% endif %}
+      </form>{% else %}<span class="muted" style="font-size:.8rem">You</span>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="panel" style="max-width:720px">
+  <div class="phead"><h2>Add a user</h2></div>
+  <form method="post" class="form">{{ m.csrf() }}<input type="hidden" name="action" value="create">
+    <div class="grid2e" style="gap:12px">
+      <label for="nu">Username<input id="nu" name="username" required></label>
+      <label for="nf">Full name<input id="nf" name="full_name"></label>
+      <label for="np">Initial password<input id="np" name="password" type="password" autocomplete="new-password" required></label>
+      <label for="nr">Role<select id="nr" name="role"><option value="analyst">Analyst</option><option value="admin">Admin</option></select></label>
+    </div>
+    <div><button class="btn" type="submit">Create user</button></div>
+  </form>
+</section>
+{% endblock %}

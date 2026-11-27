@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}{{ card_id }}{% endblock %}
+{% block content %}
+<div class="top">
+  <div class="t"><span class="eyebrow">Card profile</span><h1>{{ card_id }} {% if block %}<span class="pill r-high" style="vertical-align:middle">Blocked</span>{% endif %}</h1>
+  <p class="muted">{{ stats.n }} transactions · median amount {{ stats.median|num(2) }}</p></div>
+  <div class="actions"><a class="btn sec" href="{{ url_for('cards') }}">All cards</a></div>
+</div>
+
+<section class="panel kpis">
+  <div class="kpi"><span class="eyebrow">Transactions</span><span class="v">{{ stats.n }}</span><span class="d">last 200 shown</span></div>
+  <div class="kpi"><span class="eyebrow">Flagged</span><span class="v">{{ stats.flagged }}</span><span class="d">by model or rules</span></div>
+  <div class="kpi hot"><span class="eyebrow">Confirmed fraud</span><span class="v">{{ stats.confirmed }}</span><span class="d">reviewed by analysts</span></div>
+  <div class="kpi"><span class="eyebrow">Total spent</span><span class="v">{{ stats.total|num(0) }}</span><span class="d">largest {{ stats.max|num(2) }}</span></div>
+  <div class="kpi"><span class="eyebrow">Unusual above</span><span class="v">{{ unusual|num(0) }}</span><span class="d">3× this card's median</span></div>
+</section>
+
+<div class="grid2">
+  <section class="panel">
+    <div class="phead"><h2>Fraud score over time</h2><span class="eyebrow">last 40, oldest left</span></div>
+    <svg class="spark" viewBox="-4 -4 {{ spark_w + 8 }} {{ spark_h + 8 }}" preserveAspectRatio="none" role="img" aria-label="Fraud probability per transaction">
+      <line x1="0" x2="{{ spark_w }}" y1="{{ thr_y }}" y2="{{ thr_y }}" stroke="var(--alert)" stroke-dasharray="4 4" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      <polyline points="{{ spark }}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="legend"><span><i style="background:var(--gold)"></i>Fraud probability</span><span><i style="background:var(--alert)"></i>Alert threshold</span></div>
+  </section>
+  <section class="panel">
+    <div class="phead"><h2>{{ 'Card is blocked' if block else 'Block this card' }}</h2></div>
+    {% if block %}
+      <p style="font-size:.9rem">{{ block.reason }}</p>
+      <p class="muted" style="font-size:.8rem;margin:6px 0 14px">By {{ block.username or 'unknown' }} · {{ block.blocked_at }} UTC. Every new transaction on this card is flagged as high risk.</p>
+      <form method="post" action="{{ url_for('card_block', card_id=card_id) }}">{{ m.csrf() }}<button class="btn sec" name="action" value="unblock" id="unblock">Unblock card</button></form>
+    {% else %}
+      <p class="muted" style="font-size:.88rem">Blocking flags every new transaction on this card for review, whatever the model score. Use it when a cardholder reports their card stolen.</p>
+      <form method="post" action="{{ url_for('card_block', card_id=card_id) }}" class="form" style="margin-top:12px">{{ m.csrf() }}
+        <label for="reason">Reason<input id="reason" name="reason" maxlength="200" placeholder="e.g. Cardholder reported card lost"></label>
+        <div><button class="btn danger" name="action" value="block" id="block">Block card</button></div></form>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <div class="phead"><h2>Transactions</h2></div>
+  <div class="tw"><table><thead><tr><th>#</th><th>When (UTC)</th><th>Source</th><th class="num">Amount</th><th>Score</th><th>Risk</th><th>Status</th></tr></thead>
+  <tbody>{% for t in txs %}<tr class="rowlink" onclick="location.href='{{ url_for('transaction', tid=t.id) }}'">
+    <td><a href="{{ url_for('transaction', tid=t.id) }}">{{ t.id }}</a></td><td class="mono" style="font-size:.78rem">{{ t.created_at[:16] }}</td><td>{{ t.source }}</td>
+    <td class="num">{{ t.amount|num(2) }}{% if t.amount > unusual %} <span class="pill r-medium" title="More than 3× this card's median">unusual</span>{% endif %}</td>
+    <td style="min-width:120px">{{ m.meter(t.probability, t.risk) }}</td><td>{{ m.risk(t.risk) }}</td><td>{{ m.status(t.status) }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

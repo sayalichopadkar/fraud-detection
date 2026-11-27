@@ -1,0 +1,69 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Profile & security{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">{{ g.user.role|capitalize }}</span><h1>{{ g.user.full_name or g.user.username }}</h1><p class="muted mono" style="font-size:.85rem">@{{ g.user.username }}</p></div></div>
+{% if error %}<div class="msg error" role="alert">{{ error }}</div>{% endif %}
+<div class="grid2e">
+  <section class="panel">
+    <div class="phead"><h2>Change password</h2></div>
+    <form method="post" class="form">{{ m.csrf() }}<input type="hidden" name="action" value="password">
+      <label for="cur">Current password<input id="cur" type="password" name="current" autocomplete="current-password" required></label>
+      <label for="pw">New password<input id="pw" type="password" name="password" autocomplete="new-password" required></label>
+      <label for="pw2">Confirm new password<input id="pw2" type="password" name="confirm" autocomplete="new-password" required></label>
+      <div><button class="btn" type="submit">Update password</button></div>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="phead"><h2>API key</h2><span class="eyebrow">REST access</span></div>
+    {% if g.user.api_key %}
+      <div class="keybox"><input id="apikey" value="{{ g.user.api_key }}" readonly aria-label="API key"><button class="btn sec" type="button" id="copy">Copy</button></div>
+      <form method="post" class="actions" style="margin-top:10px">{{ m.csrf() }}
+        <button class="btn sec sm" name="action" value="api_key">Regenerate</button>
+        <button class="btn sec sm" name="action" value="revoke">Revoke</button></form>
+    {% else %}
+      <p class="muted" style="font-size:.88rem;margin-bottom:12px">Generate a key to score transactions from other systems.</p>
+      <form method="post">{{ m.csrf() }}<button class="btn" name="action" value="api_key" id="gen-key">Generate API key</button></form>
+    {% endif %}
+  </section>
+</div>
+<section class="panel" id="twofa">
+  <div class="phead"><h2>Two-factor sign-in</h2>{% if g.user.totp_secret %}<span class="pill s-cleared">On</span>{% else %}<span class="pill s-pending">Off</span>{% endif %}</div>
+  {% if g.user.totp_secret %}
+    <p class="muted" style="font-size:.88rem">Each sign-in asks for a 6-digit code from your authenticator app. To turn it off, confirm your password.</p>
+    <form method="post" class="form" style="max-width:420px;margin-top:12px">{{ m.csrf() }}<input type="hidden" name="action" value="2fa_disable">
+      <label for="cur2">Current password<input id="cur2" type="password" name="current" autocomplete="current-password" required></label>
+      <div><button class="btn sec" type="submit" id="2fa-off">Turn off two-factor</button></div></form>
+  {% elif totp_setup %}
+    <ol class="steps">
+      <li>Open Google Authenticator, Microsoft Authenticator or Authy and choose <b>Enter a setup key</b>.</li>
+      <li>Account: <b>Fraud Sentinel ({{ g.user.username }})</b>. Key (time-based):
+        <div class="keybox" style="margin-top:6px"><input id="totpkey" class="mono" value="{{ totp_pretty }}" readonly aria-label="Setup key"></div>
+        <details style="margin-top:6px"><summary class="muted" style="font-size:.8rem">Setup link for password managers</summary><code style="word-break:break-all;font-size:.75rem">{{ totp_uri }}</code></details></li>
+      <li>Type the 6-digit code the app shows.</li>
+    </ol>
+    <form method="post" class="form" style="max-width:420px;margin-top:12px">{{ m.csrf() }}<input type="hidden" name="action" value="2fa_confirm">
+      <label for="code">6-digit code<input id="code" name="code" class="mono" inputmode="numeric" maxlength="7" autocomplete="one-time-code" required style="letter-spacing:.3em"></label>
+      <div class="actions"><button class="btn" type="submit" id="2fa-confirm">Confirm and turn on</button>
+      <button class="btn sec" type="submit" name="action" value="2fa_cancel" formnovalidate>Cancel</button></div></form>
+  {% else %}
+    <p class="muted" style="font-size:.88rem">Protect your account with a code from your phone, so a stolen password isn't enough to sign in.</p>
+    <form method="post" style="margin-top:12px">{{ m.csrf() }}<button class="btn" name="action" value="2fa_start" id="2fa-start">Set up two-factor sign-in</button></form>
+  {% endif %}
+</section>
+<section class="panel">
+  <div class="phead"><h2>Using the API</h2><span class="eyebrow">POST /api/v1/predict</span></div>
+  <pre>curl -X POST {{ request.host_url }}api/v1/predict \
+  -H "X-API-Key: {{ g.user.api_key or 'YOUR_KEY' }}" \
+  -H "Content-Type: application/json" \
+  -d '{"transactions": [{"reference": "TXN-1", {% for f in feats[:3] %}"{{ f }}": 0.0, {% endfor %}... , "Amount": 49.99}]}'
+
+# Response
+{"threshold": 0.274, "results": [{"transaction_id": 812, "reference": "TXN-1",
+  "fraud_probability": 0.0123, "risk": "low", "flagged": false}]}</pre>
+  <p class="muted" style="font-size:.82rem;margin-top:10px">All {{ feats|length }} feature columns are required. Up to 1,000 transactions per request. Results are saved and flagged ones appear in the alert queue.</p>
+</section>
+<script>
+(function(){var b=document.getElementById('copy');if(!b)return;b.onclick=function(){var i=document.getElementById('apikey');
+ (navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){b.textContent='Copied'},function(){i.select()});};})();
+</script>
+{% endblock %}

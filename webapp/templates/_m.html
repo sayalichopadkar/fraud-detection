@@ -1,0 +1,8 @@
+{% macro risk(r) %}<span class="pill r-{{ r }}">{{ r|capitalize }}</span>{% endmacro %}
+{% macro status(s) %}<span class="pill s-{{ s }}">{{ {'pending':'Pending review','confirmed':'Confirmed fraud','false_alarm':'False alarm','cleared':'Cleared'}[s] }}</span>{% endmacro %}
+{% macro meter(p, risk, thr=None) %}<div class="meter {{ risk }}" title="{{ '%.1f'|format(p*100) }}%"><i style="width:{{ [p*100, 2]|max }}%"></i>{% if thr %}<span class="thr" style="left:{{ thr*100 }}%"></span>{% endif %}</div>{% endmacro %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% macro pager(page, pages, args) %}{% if pages > 1 %}
+<div class="pager"><span class="muted">Page {{ page }} of {{ pages }}</span>
+{% if page > 1 %}<a class="btn sec sm" href="?{{ args }}page={{ page-1 }}">Previous</a>{% endif %}
+{% if page < pages %}<a class="btn sec sm" href="?{{ args }}page={{ page+1 }}">Next</a>{% endif %}</div>{% endif %}{% endmacro %}

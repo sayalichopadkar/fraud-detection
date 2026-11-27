@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Batch upload{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Score</span><h1>Batch upload</h1><p class="muted">Score a whole CSV of transactions at once. Flagged rows go to the alert queue.</p></div>
+  <a class="btn sec" href="{{ url_for('sample_csv') }}" id="dl-sample">Download sample CSV</a></div>
+{% if error %}<div class="msg error" role="alert">{{ error }}</div>{% endif %}
+<div class="grid2">
+  <form method="post" enctype="multipart/form-data" class="panel form">
+    {{ m.csrf() }}
+    <div class="drop">
+      <b>Choose a CSV file</b>
+      <span class="muted" style="font-size:.85rem">Up to {{ max_rows|num }} rows, 10 MB</span>
+      <input type="file" name="file" id="file" accept=".csv,text/csv" required>
+      <button class="btn" type="submit" id="upload">Upload and score</button>
+    </div>
+  </form>
+  <section class="panel">
+    <h2>File format</h2>
+    <p class="muted" style="font-size:.88rem;margin:8px 0 10px">Required columns (same as the Kaggle dataset). Extra columns are ignored. Add a <code>reference</code> column to carry your own transaction IDs.</p>
+    <pre>{{ feats|join(',') }}</pre>
+  </section>
+</div>
+<section class="panel">
+  <div class="phead"><h2>Recent uploads</h2></div>
+  {% if batches %}
+  <div class="tw"><table><thead><tr><th>Batch</th><th>File</th><th class="num">Rows</th><th class="num">Flagged</th><th>By</th><th>Uploaded (UTC)</th><th></th></tr></thead>
+  <tbody>{% for b in batches %}<tr>
+    <td><a class="rowlink" href="{{ url_for('batch_detail', bid=b.id) }}">#{{ b.id }}</a></td><td>{{ b.filename }}</td>
+    <td class="num">{{ b.rows|num }}</td><td class="num">{{ b.flagged|num }}</td><td class="muted">{{ b.username }}</td>
+    <td class="mono muted" style="font-size:.78rem">{{ b.created_at }}</td>
+    <td><a class="btn sec sm" href="{{ url_for('batch_download', bid=b.id) }}">Download results</a></td>
+  </tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty">No uploads yet. Try the sample CSV.</div>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,341 @@
+<title>Fraud Sentinel</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: risk-console. Verdict header -> model tabs -> score strip -> curves | funnel -> data story (imbalance, SMOTE, features) -> pipeline + run */
+:root{
+  --bg:#eef1f6; --panel:#ffffff; --ink:#141b2d; --muted:#5b6478; --line:#d9dee8;
+  --alert:#e0364f; --alert-soft:#fde6ea; --legit:#3d6ee0; --legit-soft:#e3ebfc; --ok:#1d9a6c; --warn:#c98a12;
+  --grid:#e6e9f0;
+  --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r:14px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0c1220; --panel:#141c2e; --ink:#e8ecf5; --muted:#93a0b8; --line:#26314a;
+  --alert:#ff5c74; --alert-soft:#3a1a24; --legit:#6f98ff; --legit-soft:#1a2747; --ok:#3cc893; --warn:#e8b04a; --grid:#1f2940; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c1220; --panel:#141c2e; --ink:#e8ecf5; --muted:#93a0b8; --line:#26314a;
+  --alert:#ff5c74; --alert-soft:#3a1a24; --legit:#6f98ff; --legit-soft:#1a2747; --ok:#3cc893; --warn:#e8b04a; --grid:#1f2940; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:1.15rem;font-weight:700}
+.eyebrow{font-family:var(--f-mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px;min-width:0}
+.muted{color:var(--muted)}
+p{margin:0}
+
+/* Header */
+header{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:end}
+.brand{display:flex;flex-direction:column;gap:10px}
+h1{font-size:clamp(2rem,5vw,3.3rem);font-weight:800;line-height:1}
+h1 .pan{font-family:var(--f-mono);font-weight:400;font-size:.42em;color:var(--muted);letter-spacing:.08em;display:block;margin-top:10px}
+.lede{max-width:62ch;color:var(--muted)}
+.verdict{display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-align:right}
+.chip{display:inline-flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:.75rem;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 20%,transparent)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 20%,transparent)}
+
+/* Tabs */
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{font:600 .9rem var(--f-body);color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.tab:hover{color:var(--ink);border-color:var(--muted)}
+.tab:focus-visible{outline:2px solid var(--legit);outline-offset:2px}
+.tab[aria-selected="true"]{color:var(--ink);background:var(--panel);border-color:var(--ink)}
+.tab .best{font:600 .65rem var(--f-mono);letter-spacing:.08em;color:var(--ok);text-transform:uppercase}
+
+/* Score strip */
+.scores{display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:0;overflow:hidden}
+.score{padding:18px 20px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;min-width:0}
+.score:last-child{border-right:0}
+.score .v{font-family:var(--f-display);font-weight:700;font-size:2rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.score.key .v{color:var(--alert)}
+.score .d{font-size:.8rem;color:var(--muted)}
+.bar{height:4px;border-radius:2px;background:var(--grid);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--ink);transition:width .5s ease}
+.score.key .bar i{background:var(--alert)}
+
+/* Grid */
+.g2{display:grid;grid-template-columns:1.35fr 1fr;gap:22px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.phead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.curves{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--muted);font-family:var(--f-mono);font-size:10px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+
+/* Funnel / confusion */
+.funnel{display:flex;flex-direction:column;gap:12px}
+.frow{display:grid;grid-template-columns:118px 1fr 70px;gap:12px;align-items:center;font-size:.85rem}
+.ftrack{height:26px;background:var(--grid);border-radius:6px;overflow:hidden;position:relative}
+.ftrack i{position:absolute;inset:0 auto 0 0;border-radius:6px;transition:width .6s ease}
+.cm{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;margin-top:18px;font-size:.8rem}
+.cm .h{color:var(--muted);font-family:var(--f-mono);font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;display:flex;align-items:center;justify-content:center;padding:4px}
+.cm .rh{justify-content:flex-start}
+.cell{border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:2px}
+.cell b{font-family:var(--f-display);font-size:1.4rem;font-variant-numeric:tabular-nums}
+.cell small{color:var(--muted)}
+.c-tp{background:var(--alert-soft)} .c-tp b{color:var(--alert)}
+.c-fn{background:color-mix(in srgb,var(--warn) 16%,var(--panel))} .c-fn b{color:var(--warn)}
+.c-fp{background:var(--grid)}
+.c-tn{background:var(--legit-soft)} .c-tn b{color:var(--legit)}
+
+/* Data story */
+.waffle{display:grid;grid-template-columns:repeat(40,1fr);gap:2px;margin:12px 0}
+.waffle i{aspect-ratio:1;border-radius:1px;background:var(--legit-soft)}
+.waffle i.f{background:var(--alert)}
+.big{font-family:var(--f-display);font-weight:800;font-size:2.4rem;line-height:1;color:var(--alert)}
+.stack{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.sb{display:flex;height:30px;border-radius:7px;overflow:hidden;font:600 .72rem var(--f-mono)}
+.sb span{display:flex;align-items:center;padding:0 8px;white-space:nowrap;overflow:hidden}
+.sb .l{background:var(--legit-soft);color:var(--legit);flex:1}
+.sb .fr{background:var(--alert);color:#fff}
+.feat{display:flex;flex-direction:column;gap:7px;margin-top:12px}
+.fi{display:grid;grid-template-columns:62px 1fr 48px;gap:10px;align-items:center;font-size:.8rem}
+.fi .t{height:10px;background:var(--grid);border-radius:5px;overflow:hidden}
+.fi .t i{display:block;height:100%;background:var(--ink);border-radius:5px}
+.fi:first-child .t i{background:var(--alert)}
+
+/* Pipeline */
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:0;counter-reset:s}
+.step{padding:4px 18px 4px 0;display:flex;flex-direction:column;gap:6px;border-top:2px solid var(--line);padding-top:16px;position:relative;min-width:0}
+.step::before{counter-increment:s;content:"0" counter(s);font:600 .72rem var(--f-mono);color:var(--alert);letter-spacing:.1em}
+.step h3{font-size:1rem}
+.step p{font-size:.85rem;color:var(--muted)}
+pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font:400 .8rem/1.6 var(--f-mono);color:var(--ink)}
+.tree{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:16px}
+.tree>*{min-width:0}
+.note{font-size:.8rem;color:var(--muted);border-left:3px solid var(--warn);padding-left:12px}
+
+@media (max-width:900px){
+  .g2,.g3,.tree{grid-template-columns:1fr}
+  .scores{grid-template-columns:repeat(3,1fr)}
+  .score:nth-child(3){border-right:0}
+  .score:nth-child(n+4){border-top:1px solid var(--line)}
+  .steps{grid-template-columns:1fr 1fr;row-gap:18px}
+}
+@media (max-width:560px){
+  header{grid-template-columns:1fr}
+  .verdict{align-items:flex-start;text-align:left}
+  .curves{grid-template-columns:1fr}
+  .scores{grid-template-columns:1fr 1fr}
+  .score{border-right:1px solid var(--line)!important;border-top:1px solid var(--line)}
+  .score:nth-child(2n){border-right:0!important}
+  .score:nth-child(-n+2){border-top:0}
+  .frow{grid-template-columns:90px 1fr 56px}
+  .steps{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <span class="eyebrow">Credit card fraud detection · model report</span>
+      <h1>Fraud Sentinel<span class="pan">•••• •••• •••• 0.17% fraud</span></h1>
+      <p class="lede">Finding the few fraudulent swipes in a sea of normal ones. Trained on <b id="rows"></b> transactions with SMOTE balancing, then the alert threshold is tuned for high recall so very few frauds slip through.</p>
+    </div>
+    <div class="verdict">
+      <span class="chip"><span class="dot"></span><span id="verdict"></span></span>
+      <span class="chip"><span class="dot warn"></span><span id="source"></span></span>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <section class="panel scores" id="scores" aria-live="polite"></section>
+
+  <div class="g2">
+    <section class="panel">
+      <div class="phead"><h2>Ranking quality</h2><span class="eyebrow">Test set · all models</span></div>
+      <div class="curves">
+        <div><p class="eyebrow" style="margin-bottom:6px">ROC curve</p><svg id="roc" viewBox="0 0 300 260"></svg></div>
+        <div><p class="eyebrow" style="margin-bottom:6px">Precision–recall curve</p><svg id="pr" viewBox="0 0 300 260"></svg></div>
+      </div>
+      <div class="legend" id="legend"></div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><h2>Alert queue</h2><span class="eyebrow mono" id="thr"></span></div>
+      <div class="funnel" id="funnel"></div>
+      <div class="cm" id="cm"></div>
+    </section>
+  </div>
+
+  <div class="g3">
+    <section class="panel">
+      <span class="eyebrow">01 · The imbalance</span>
+      <div class="waffle" id="waffle" aria-hidden="true"></div>
+      <div class="big" id="fpct"></div>
+      <p class="muted" style="font-size:.85rem;margin-top:6px" id="imb"></p>
+    </section>
+    <section class="panel">
+      <span class="eyebrow">02 · SMOTE on training data</span>
+      <div class="stack">
+        <p style="font-size:.8rem" class="muted">Before</p>
+        <div class="sb" id="sb1"></div>
+        <p style="font-size:.8rem" class="muted">After (fraud : legit = 1 : 2)</p>
+        <div class="sb" id="sb2"></div>
+      </div>
+      <p class="muted" style="font-size:.85rem;margin-top:12px">New frauds are interpolated between real fraud neighbours. Validation and test sets are never resampled, so scores reflect real-world class ratios.</p>
+    </section>
+    <section class="panel">
+      <span class="eyebrow">03 · What gives fraud away</span>
+      <div class="feat" id="feat"></div>
+      <p class="muted" style="font-size:.8rem;margin-top:10px">Random Forest importance. V1–V28 are PCA components (anonymised).</p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="phead"><h2>Pipeline</h2><span class="eyebrow">python main.py</span></div>
+    <div class="steps">
+      <div class="step"><h3>Load &amp; explore</h3><p>Class counts, missing values, amount profile. Robust-scale features; 80/20 stratified split.</p></div>
+      <div class="step"><h3>Balance with SMOTE</h3><p>Oversample frauds on the training split only, to a 1:2 ratio, which avoids leakage.</p></div>
+      <div class="step"><h3>Train RF / XGBoost</h3><p>Logistic baseline, Random Forest (300 trees) and gradient-boosted trees.</p></div>
+      <div class="step"><h3>Evaluate</h3><p>Threshold picked by 4-fold cross-validation for ≥85% recall; precision, recall, ROC-AUC and PR-AUC reported on the test set.</p></div>
+    </div>
+    <div class="tree">
+<pre>fraud-detection/
+├── main.py              # runs steps 1–4
+├── predict.py           # score new transactions
+├── requirements.txt
+├── src/
+│   ├── data_loader.py   # load + EDA
+│   ├── balancing.py     # SMOTE
+│   ├── models.py        # RF / XGBoost
+│   └── evaluate.py      # metrics + threshold
+├── outputs/metrics.json
+└── models/best_model.joblib</pre>
+      <div style="display:flex;flex-direction:column;gap:12px">
+<pre>pip install -r requirements.txt
+# optional: put Kaggle creditcard.csv in data/
+python main.py
+python predict.py new_transactions.csv</pre>
+        <p class="note" id="envnote"></p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const R = {"eda": {"rows": 150000, "features": 30, "legit": 149745, "fraud": 255, "fraud_pct": 0.17, "missing_values": 0, "amount_median_legit": 30.01, "amount_median_fraud": 4.44, "source": "Synthetic (Kaggle schema)"}, "split": {"train": 120000, "cv_folds": 4, "test": 30000, "test_fraud": 51}, "smote": {"engine": "built-in SMOTE (numpy)", "before_fraud": 204, "after_fraud": 59898, "legit": 119796}, "target_recall": 0.85, "results": [{"model": "Logistic Regression", "threshold": 0.8491, "precision": 0.557, "recall": 0.8627, "f1": 0.6769, "roc_auc": 0.9787, "pr_auc": 0.869, "confusion": {"tn": 29914, "fp": 35, "fn": 7, "tp": 44}, "roc_curve": [[0.0, 0.0], [0.0035, 0.8824], [0.0085, 0.902], [0.0135, 0.9216], [0.0185, 0.9412], [0.0235, 0.9412], [0.0285, 0.9608], [0.0336, 0.9608], [0.0386, 0.9804], [0.0436, 0.9804], [0.0486, 0.9804], [0.0537, 0.9804], [0.0587, 0.9804], [0.0637, 0.9804], [0.0688, 0.9804], [0.0738, 0.9804], [0.0789, 0.9804], [0.0839, 0.9804], [0.0889, 0.9804], [0.094, 0.9804], [0.099, 0.9804], [0.104, 0.9804], [0.1091, 0.9804], [0.1141, 0.9804], [0.1191, 0.9804], [0.1241, 0.9804], [0.1292, 0.9804], [0.1342, 0.9804], [0.1393, 0.9804], [0.1443, 0.9804], [0.1493, 0.9804], [0.1544, 0.9804], [0.1594, 0.9804], [0.1644, 0.9804], [0.1695, 0.9804], [0.1745, 0.9804], [0.1795, 0.9804], [0.1845, 0.9804], [0.1896, 0.9804], [0.1946, 0.9804], [0.1997, 0.9804], [0.2047, 0.9804], [0.2097, 0.9804], [0.2148, 0.9804], [0.2198, 0.9804], [0.2248, 0.9804], [0.2299, 0.9804], [0.2349, 0.9804], [0.2399, 0.9804], [0.2449, 0.9804], [0.25, 0.9804], [0.255, 0.9804], [0.2601, 0.9804], [0.2651, 0.9804], [0.2701, 0.9804], [0.2752, 0.9804], [0.2802, 0.9804], [0.2852, 0.9804], [0.2903, 0.9804], [0.2953, 0.9804], [0.3003, 0.9804], [0.3054, 0.9804], [0.3104, 0.9804], [0.3154, 0.9804], [0.3205, 0.9804], [0.3255, 0.9804], [0.3305, 0.9804], [0.3356, 0.9804], [0.3406, 0.9804], [0.3457, 0.9804], [0.3507, 0.9804], [0.3557, 0.9804], [0.3607, 0.9804], [0.3658, 0.9804], [0.3708, 0.9804], [0.3758, 0.9804], [0.3809, 0.9804], [0.3859, 0.9804], [0.3909, 0.9804], [0.396, 0.9804], [0.401, 0.9804], [0.4061, 0.9804], [0.4111, 0.9804], [0.4161, 0.9804], [0.4211, 0.9804], [0.4262, 0.9804], [0.4312, 0.9804], [0.4362, 0.9804], [0.4413, 0.9804], [0.4463, 0.9804], [0.4513, 0.9804], [0.4564, 0.9804], [0.4614, 0.9804], [0.4665, 0.9804], [0.4715, 0.9804], [0.4765, 0.9804], [0.4816, 0.9804], [0.4866, 0.9804], [0.4916, 0.9804], [0.4966, 0.9804], [0.5017, 0.9804], [0.5067, 0.9804], [0.5117, 0.9804], [0.5168, 0.9804], [0.5218, 0.9804], [0.5269, 0.9804], [0.5319, 0.9804], [0.5369, 0.9804], [0.542, 0.9804], [0.547, 0.9804], [0.552, 0.9804], [0.557, 0.9804], [0.5621, 0.9804], [0.5671, 0.9804], [0.5721, 0.9804], [0.5772, 0.9804], [0.5822, 0.9804], [0.5873, 0.9804], [0.5923, 0.9804], [0.5973, 0.9804], [0.6024, 0.9804], [0.6074, 0.9804], [0.6124, 0.9804], [0.6174, 0.9804], [0.6225, 0.9804], [0.6275, 0.9804], [0.6325, 0.9804], [0.6376, 0.9804], [0.6426, 0.9804], [0.6477, 0.9804], [0.6527, 0.9804], [0.6577, 0.9804], [0.6628, 0.9804], [0.6678, 0.9804], [0.6728, 0.9804], [0.6779, 0.9804], [0.6829, 0.9804], [0.6879, 0.9804], [0.693, 0.9804], [0.698, 0.9804], [0.703, 0.9804], [0.7081, 0.9804], [0.7131, 0.9804], [0.7181, 0.9804], [0.7232, 0.9804], [0.7282, 0.9804], [0.7332, 0.9804], [0.7383, 0.9804], [0.7433, 0.9804], [0.7483, 0.9804], [0.7534, 0.9804], [0.7584, 0.9804], [0.7634, 0.9804], [0.7685, 0.9804], [0.7735, 0.9804], [0.7785, 0.9804], [0.7836, 0.9804], [0.7886, 0.9804], [0.7936, 0.9804], [0.7987, 0.9804], [0.8037, 0.9804], [0.8087, 0.9804], [0.8138, 0.9804], [0.8188, 0.9804], [0.8238, 0.9804], [0.8289, 0.9804], [0.8339, 0.9804], [0.8389, 0.9804], [0.844, 0.9804], [0.849, 0.9804], [0.8541, 0.9804], [0.8591, 0.9804], [0.8641, 0.9804], [0.8691, 0.9804], [0.8742, 0.9804], [0.8792, 0.9804], [0.8842, 0.9804], [0.8893, 0.9804], [0.8943, 0.9804], [0.8993, 0.9804], [0.9044, 0.9804], [0.9094, 0.9804], [0.9145, 0.9804], [0.9195, 0.9804], [0.9245, 0.9804], [0.9295, 0.9804], [0.9346, 0.9804], [0.9396, 0.9804], [0.9446, 0.9804], [0.9497, 0.9804], [0.9547, 0.9804], [0.9597, 0.9804], [0.9648, 0.9804], [0.9698, 0.9804], [0.9749, 0.9804], [0.9799, 0.9804], [0.9849, 0.9804], [0.9899, 1.0], [0.995, 1.0], [1.0, 1.0]], "pr_curve": [[0.0, 1.0], [0.01, 1.0], [0.02, 1.0], [0.03, 1.0], [0.04, 1.0], [0.05, 1.0], [0.06, 1.0], [0.07, 1.0], [0.08, 1.0], [0.09, 1.0], [0.1, 1.0], [0.11, 1.0], [0.12, 1.0], [0.13, 1.0], [0.14, 1.0], [0.15, 1.0], [0.16, 1.0], [0.17, 1.0], [0.18, 1.0], [0.19, 1.0], [0.2, 1.0], [0.21, 1.0], [0.22, 1.0], [0.23, 1.0], [0.24, 1.0], [0.25, 1.0], [0.26, 1.0], [0.27, 1.0], [0.28, 1.0], [0.29, 1.0], [0.3, 1.0], [0.31, 1.0], [0.32, 1.0], [0.33, 1.0], [0.34, 1.0], [0.35, 1.0], [0.36, 1.0], [0.37, 1.0], [0.38, 1.0], [0.39, 1.0], [0.4, 1.0], [0.41, 1.0], [0.42, 1.0], [0.43, 1.0], [0.44, 1.0], [0.45, 1.0], [0.46, 1.0], [0.47, 1.0], [0.48, 1.0], [0.49, 1.0], [0.5, 1.0], [0.51, 1.0], [0.52, 1.0], [0.53, 1.0], [0.54, 1.0], [0.55, 1.0], [0.56, 1.0], [0.57, 1.0], [0.58, 1.0], [0.59, 1.0], [0.6, 1.0], [0.61, 1.0], [0.62, 1.0], [0.63, 1.0], [0.64, 1.0], [0.65, 1.0], [0.66, 1.0], [0.67, 1.0], [0.68, 1.0], [0.69, 0.9744], [0.7, 0.9744], [0.71, 0.9744], [0.72, 0.9744], [0.73, 0.9744], [0.74, 0.9744], [0.75, 0.9535], [0.76, 0.9535], [0.77, 0.9535], [0.78, 0.9535], [0.79, 0.9535], [0.8, 0.9535], [0.81, 0.913], [0.82, 0.913], [0.83, 0.8776], [0.84, 0.8776], [0.85, 0.8627], [0.86, 0.8627], [0.87, 0.4018], [0.88, 0.4018], [0.89, 0.1533], [0.9, 0.1533], [0.91, 0.1267], [0.92, 0.1267], [0.93, 0.0994], [0.94, 0.0994], [0.95, 0.0569], [0.96, 0.0569], [0.97, 0.0455], [0.98, 0.0455], [0.99, 0.0017], [1.0, 0.0017]]}, {"model": "Neural Network", "threshold": 0.3607, "precision": 0.2749, "recall": 0.9216, "f1": 0.4234, "roc_auc": 0.9755, "pr_auc": 0.8406, "confusion": {"tn": 29825, "fp": 124, "fn": 4, "tp": 47}, "roc_curve": [[0.0, 0.0], [0.0034, 0.9216], [0.0084, 0.9412], [0.0135, 0.9412], [0.0185, 0.9412], [0.0235, 0.9412], [0.0286, 0.9412], [0.0336, 0.9412], [0.0387, 0.9412], [0.0437, 0.9412], [0.0487, 0.9412], [0.0538, 0.9412], [0.0588, 0.9412], [0.0638, 0.9412], [0.0689, 0.9412], [0.0739, 0.9412], [0.0789, 0.9412], [0.0839, 0.9412], [0.089, 0.9412], [0.094, 0.9412], [0.0991, 0.9412], [0.1041, 0.9412], [0.1091, 0.9608], [0.1141, 0.9608], [0.1192, 0.9608], [0.1242, 0.9608], [0.1292, 0.9608], [0.1343, 0.9608], [0.1393, 0.9608], [0.1443, 0.9608], [0.1494, 0.9608], [0.1544, 0.9608], [0.1594, 0.9608], [0.1644, 0.9608], [0.1695, 0.9608], [0.1745, 0.9804], [0.1795, 0.9804], [0.1845, 0.9804], [0.1896, 0.9804], [0.1946, 0.9804], [0.1997, 0.9804], [0.2047, 0.9804], [0.2097, 0.9804], [0.2148, 0.9804], [0.2198, 0.9804], [0.2248, 0.9804], [0.2299, 0.9804], [0.2349, 0.9804], [0.2399, 0.9804], [0.2449, 0.9804], [0.25, 0.9804], [0.255, 0.9804], [0.2601, 0.9804], [0.2651, 0.9804], [0.2701, 0.9804], [0.2752, 0.9804], [0.2802, 0.9804], [0.2852, 0.9804], [0.2903, 0.9804], [0.2953, 0.9804], [0.3003, 0.9804], [0.3054, 0.9804], [0.3104, 0.9804], [0.3154, 0.9804], [0.3205, 0.9804], [0.3255, 0.9804], [0.3305, 0.9804], [0.3356, 0.9804], [0.3406, 0.9804], [0.3457, 0.9804], [0.3507, 0.9804], [0.3557, 0.9804], [0.3607, 0.9804], [0.3658, 0.9804], [0.3708, 0.9804], [0.3758, 0.9804], [0.3809, 0.9804], [0.3859, 0.9804], [0.3909, 0.9804], [0.396, 0.9804], [0.401, 0.9804], [0.4061, 0.9804], [0.4111, 0.9804], [0.4161, 0.9804], [0.4211, 0.9804], [0.4262, 0.9804], [0.4312, 0.9804], [0.4362, 0.9804], [0.4413, 0.9804], [0.4463, 0.9804], [0.4513, 0.9804], [0.4564, 0.9804], [0.4614, 0.9804], [0.4665, 0.9804], [0.4715, 0.9804], [0.4765, 0.9804], [0.4816, 0.9804], [0.4866, 0.9804], [0.4916, 0.9804], [0.4966, 0.9804], [0.5017, 0.9804], [0.5067, 0.9804], [0.5117, 0.9804], [0.5168, 0.9804], [0.5218, 0.9804], [0.5269, 0.9804], [0.5319, 0.9804], [0.5369, 0.9804], [0.542, 0.9804], [0.547, 0.9804], [0.552, 0.9804], [0.557, 0.9804], [0.5621, 0.9804], [0.5671, 0.9804], [0.5721, 0.9804], [0.5772, 0.9804], [0.5822, 0.9804], [0.5873, 0.9804], [0.5923, 0.9804], [0.5973, 0.9804], [0.6024, 0.9804], [0.6074, 0.9804], [0.6124, 0.9804], [0.6174, 0.9804], [0.6225, 0.9804], [0.6275, 0.9804], [0.6325, 0.9804], [0.6376, 0.9804], [0.6426, 0.9804], [0.6477, 0.9804], [0.6527, 0.9804], [0.6577, 0.9804], [0.6628, 0.9804], [0.6678, 0.9804], [0.6728, 0.9804], [0.6779, 0.9804], [0.6829, 0.9804], [0.6879, 0.9804], [0.693, 0.9804], [0.698, 0.9804], [0.703, 0.9804], [0.7081, 0.9804], [0.7131, 0.9804], [0.7181, 0.9804], [0.7232, 0.9804], [0.7282, 0.9804], [0.7332, 0.9804], [0.7383, 0.9804], [0.7433, 0.9804], [0.7483, 0.9804], [0.7534, 0.9804], [0.7584, 0.9804], [0.7634, 0.9804], [0.7685, 0.9804], [0.7735, 0.9804], [0.7785, 0.9804], [0.7836, 0.9804], [0.7886, 0.9804], [0.7936, 0.9804], [0.7987, 0.9804], [0.8037, 0.9804], [0.8087, 0.9804], [0.8138, 0.9804], [0.8188, 0.9804], [0.8238, 0.9804], [0.8289, 0.9804], [0.8339, 0.9804], [0.8389, 0.9804], [0.844, 0.9804], [0.849, 0.9804], [0.8541, 0.9804], [0.8591, 0.9804], [0.8641, 0.9804], [0.8691, 0.9804], [0.8742, 0.9804], [0.8792, 0.9804], [0.8842, 0.9804], [0.8893, 0.9804], [0.8943, 0.9804], [0.8993, 0.9804], [0.9044, 0.9804], [0.9094, 0.9804], [0.9145, 0.9804], [0.9195, 0.9804], [0.9245, 0.9804], [0.9295, 0.9804], [0.9346, 0.9804], [0.9396, 0.9804], [0.9446, 0.9804], [0.9497, 0.9804], [0.9547, 0.9804], [0.9597, 1.0], [0.9647, 1.0], [0.9698, 1.0], [0.9748, 1.0], [0.9798, 1.0], [0.9849, 1.0], [0.9899, 1.0], [0.995, 1.0], [1.0, 1.0]], "pr_curve": [[0.0, 1.0], [0.01, 1.0], [0.02, 1.0], [0.03, 1.0], [0.04, 1.0], [0.05, 1.0], [0.06, 1.0], [0.07, 1.0], [0.08, 1.0], [0.09, 1.0], [0.1, 1.0], [0.11, 1.0], [0.12, 1.0], [0.13, 1.0], [0.14, 1.0], [0.15, 1.0], [0.16, 1.0], [0.17, 1.0], [0.18, 1.0], [0.19, 1.0], [0.2, 1.0], [0.21, 1.0], [0.22, 1.0], [0.23, 1.0], [0.24, 1.0], [0.25, 1.0], [0.26, 1.0], [0.27, 1.0], [0.28, 1.0], [0.29, 1.0], [0.3, 1.0], [0.31, 1.0], [0.32, 1.0], [0.33, 1.0], [0.34, 1.0], [0.35, 1.0], [0.36, 1.0], [0.37, 1.0], [0.38, 1.0], [0.39, 1.0], [0.4, 1.0], [0.41, 1.0], [0.42, 1.0], [0.43, 1.0], [0.44, 1.0], [0.45, 1.0], [0.46, 1.0], [0.47, 1.0], [0.48, 1.0], [0.49, 1.0], [0.5, 1.0], [0.51, 0.9688], [0.52, 0.9688], [0.53, 0.9688], [0.54, 0.9688], [0.55, 0.9688], [0.56, 0.9688], [0.57, 0.9688], [0.58, 0.9688], [0.59, 0.9688], [0.6, 0.9688], [0.61, 0.8605], [0.62, 0.8605], [0.63, 0.8605], [0.64, 0.8605], [0.65, 0.8605], [0.66, 0.8605], [0.67, 0.8605], [0.68, 0.8605], [0.69, 0.8605], [0.7, 0.8605], [0.71, 0.8605], [0.72, 0.8605], [0.73, 0.8478], [0.74, 0.8478], [0.75, 0.8478], [0.76, 0.8478], [0.77, 0.8367], [0.78, 0.8367], [0.79, 0.8367], [0.8, 0.8367], [0.81, 0.8235], [0.82, 0.8235], [0.83, 0.6027], [0.84, 0.6027], [0.85, 0.6027], [0.86, 0.6027], [0.87, 0.5769], [0.88, 0.5769], [0.89, 0.3433], [0.9, 0.3433], [0.91, 0.3431], [0.92, 0.3431], [0.93, 0.2526], [0.94, 0.2526], [0.95, 0.0154], [0.96, 0.0154], [0.97, 0.0096], [0.98, 0.0096], [0.99, 0.0018], [1.0, 0.0018]]}], "best_model": "Logistic Regression", "backend": "numpy", "feature_importance": [["V3", 0.1018], ["V14", 0.0978], ["V10", 0.0901], ["V4", 0.0899], ["V17", 0.0814], ["V11", 0.0609], ["V16", 0.0546], ["V19", 0.0515], ["V25", 0.0456], ["V7", 0.0454], ["V18", 0.0392], ["V2", 0.0362]], "amount_hist": {"bins": [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.2, 4.4, 4.6, 4.8, 5.0, 5.2, 5.4, 5.6, 5.8, 6.0], "legit": [0.0057, 0.0487, 0.1366, 0.263, 0.4351, 0.5848, 0.6961, 0.7187, 0.6731, 0.5484, 0.3914, 0.2459, 0.1362, 0.0691, 0.0294, 0.0121, 0.004, 0.0013, 0.0004, 0.0001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "fraud": [0.0392, 0.549, 0.8431, 1.3725, 0.0196, 0.0392, 0.1961, 0.2745, 0.2745, 0.2157, 0.3529, 0.3922, 0.2941, 0.0392, 0.098, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = n => n.toLocaleString("en-IN");
+const pct = v => (v*100).toFixed(1)+"%";
+const COLORS = ["--muted","--legit","--alert"];
+let sel = R.results.findIndex(r => r.model === R.best_model);
+
+// Header
+document.getElementById("rows").textContent = fmt(R.eda.rows);
+document.getElementById("verdict").textContent = "Best: " + R.best_model;
+document.getElementById("source").textContent = "Data: " + R.eda.source;
+document.getElementById("envnote").textContent =
+  R.smote.engine.includes("built-in")
+  ? "This run used the built-in SMOTE and scikit-learn gradient boosting because imbalanced-learn and xgboost were not installed. With requirements.txt installed, the same code uses imblearn.SMOTE and XGBClassifier automatically."
+  : "Run used imblearn.SMOTE and XGBoost.";
+
+// Tabs
+const tabs = document.getElementById("tabs");
+R.results.forEach((r,i) => {
+  const b = document.createElement("button");
+  b.className = "tab"; b.role = "tab"; b.id = "tab-"+i;
+  b.innerHTML = `<i style="width:10px;height:10px;border-radius:3px;background:var(${COLORS[i]})"></i>${r.model.replace(" (XGBoost fallback)","")}` + (r.model===R.best_model?'<span class="best">best</span>':"");
+  b.onclick = () => { sel = i; render(); };
+  tabs.appendChild(b);
+});
+
+function render(){
+  const r = R.results[sel], c = r.confusion;
+  [...tabs.children].forEach((b,i)=>b.setAttribute("aria-selected", i===sel));
+  const tiles = [
+    ["Recall", r.recall, `${c.tp} of ${c.tp+c.fn} frauds caught`, true],
+    ["Precision", r.precision, `${c.tp} real of ${c.tp+c.fp} alerts`],
+    ["ROC-AUC", r.roc_auc, "Ranking across all thresholds"],
+    ["PR-AUC", r.pr_auc, "Ranking on the rare class"],
+    ["F1", r.f1, "Balance of precision & recall"],
+  ];
+  document.getElementById("scores").innerHTML = tiles.map(([k,v,d,key]) =>
+    `<div class="score${key?" key":""}"><span class="eyebrow">${k}</span><span class="v">${k.includes("AUC")?v.toFixed(3):pct(v)}</span><span class="d">${d}</span><div class="bar"><i style="width:${v*100}%"></i></div></div>`).join("");
+
+  document.getElementById("thr").textContent = "threshold " + r.threshold.toFixed(3);
+  const total = c.tp+c.fp+c.tn+c.fn, alerts = c.tp+c.fp;
+  const rows = [
+    ["Test transactions", total, total, "--line"],
+    ["Flagged", alerts, total, "--ink"],
+    ["Fraud caught", c.tp, c.tp+c.fn, "--alert"],
+    ["Fraud missed", c.fn, c.tp+c.fn, "--warn"],
+  ];
+  document.getElementById("funnel").innerHTML = rows.map(([k,v,base,col],i) => {
+    const w = i===1 ? Math.max(2, v/total*100*40) : v/base*100;  // flagged shown 40x zoom
+    return `<div class="frow"><span>${k}</span><div class="ftrack"><i style="width:${Math.min(w,100)}%;background:var(${col})"></i></div><span class="mono" style="text-align:right">${fmt(v)}</span></div>`;
+  }).join("") + `<p class="muted" style="font-size:.78rem">Analysts review ${pct(alerts/total)} of traffic (bar zoomed 40×) to catch ${pct(r.recall)} of fraud.</p>`;
+
+  document.getElementById("cm").innerHTML = `
+    <span></span><span class="h">Predicted fraud</span><span class="h">Predicted legit</span>
+    <span class="h rh">Actual fraud</span>
+    <div class="cell c-tp"><b>${fmt(c.tp)}</b><small>caught</small></div>
+    <div class="cell c-fn"><b>${fmt(c.fn)}</b><small>missed</small></div>
+    <span class="h rh">Actual legit</span>
+    <div class="cell c-fp"><b>${fmt(c.fp)}</b><small>false alarms</small></div>
+    <div class="cell c-tn"><b>${fmt(c.tn)}</b><small>cleared</small></div>`;
+  drawCurves();
+}
+
+function chart(id, key, xl, yl, diag){
+  const W=300,H=260,m={l:44,r:8,t:8,b:30}, iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const X=v=>m.l+v*iw, Y=v=>m.t+(1-v)*ih;
+  let s = "";
+  [0,.25,.5,.75,1].forEach(t=>{
+    s+=`<line x1="${X(0)}" x2="${X(1)}" y1="${Y(t)}" y2="${Y(t)}" stroke="${css("--grid")}"/>`;
+    s+=`<text x="${m.l-6}" y="${Y(t)+3}" text-anchor="end">${t}</text>`;
+    s+=`<text x="${X(t)}" y="${H-12}" text-anchor="middle">${t}</text>`;
+  });
+  s+=`<text x="${X(.5)}" y="${H}" text-anchor="middle">${xl}</text>`;
+  s+=`<text transform="translate(9 ${Y(.5)}) rotate(-90)" text-anchor="middle">${yl}</text>`;
+  if(diag) s+=`<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="${css("--line")}" stroke-dasharray="4 4"/>`;
+  const order = R.results.map((_,i)=>i).filter(i=>i!==sel).concat(sel);
+  order.forEach(i=>{
+    const pts = R.results[i][key].map(([a,b])=>`${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join(" ");
+    const on = i===sel;
+    s+=`<polyline points="${pts}" fill="none" stroke="${css(COLORS[i])}" stroke-width="${on?2.6:1.4}" opacity="${on?1:.45}" stroke-linejoin="round"/>`;
+  });
+  if(key==="pr_curve"){ // operating point
+    const r=R.results[sel];
+    s+=`<circle cx="${X(r.recall)}" cy="${Y(r.precision)}" r="5" fill="${css("--panel")}" stroke="${css("--alert")}" stroke-width="2.5"/>`;
+  }
+  document.getElementById(id).innerHTML = s;
+}
+function drawCurves(){
+  chart("roc","roc_curve","False positive rate","True positive rate",true);
+  chart("pr","pr_curve","Recall","Precision",false);
+  document.getElementById("legend").innerHTML = R.results.map((r,i)=>
+    `<span><i style="background:var(${COLORS[i]})"></i>${r.model.replace(" (XGBoost fallback)","")} · AUC ${r.roc_auc.toFixed(3)}</span>`).join("")
+    + `<span><i style="background:var(--alert);height:10px;width:10px;border-radius:50%"></i>Operating point</span>`;
+}
+
+// Data story (static)
+const nF = Math.max(1, Math.round(R.eda.fraud_pct/100*1000));
+document.getElementById("waffle").innerHTML = Array.from({length:1000},(_,i)=>`<i class="${i<nF?"f":""}"></i>`).reverse().join("");
+document.getElementById("fpct").textContent = R.eda.fraud_pct + "%";
+document.getElementById("imb").textContent = `${fmt(R.eda.fraud)} frauds among ${fmt(R.eda.rows)} transactions (each square ≈ 0.1%). A model that always says "legit" scores 99.8% accuracy and catches nothing, so accuracy is not reported.`;
+const s = R.smote, b1 = s.before_fraud/(s.before_fraud+s.legit)*100, b2 = s.after_fraud/(s.after_fraud+s.legit)*100;
+document.getElementById("sb1").innerHTML = `<span class="l">legit ${fmt(s.legit)}</span><span class="fr" style="width:${Math.max(b1,1.5)}%;padding:0"></span>`;
+document.getElementById("sb1").insertAdjacentHTML("afterend", `<p class="mono" style="font-size:.72rem;color:var(--alert)">fraud ${fmt(s.before_fraud)} (${b1.toFixed(2)}%)</p>`);
+document.getElementById("sb2").innerHTML = `<span class="l">legit ${fmt(s.legit)}</span><span class="fr" style="width:${b2}%">fraud ${fmt(s.after_fraud)}</span>`;
+const maxI = R.feature_importance[0][1];
+document.getElementById("feat").innerHTML = R.feature_importance.slice(0,8).map(([f,v])=>
+  `<div class="fi"><span class="mono">${f}</span><div class="t"><i style="width:${v/maxI*100}%"></i></div><span class="mono muted" style="text-align:right">${(v*100).toFixed(1)}%</span></div>`).join("");
+
+render();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCurves);
+new MutationObserver(drawCurves).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+</script>

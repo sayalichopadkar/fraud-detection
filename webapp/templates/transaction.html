@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Transaction #{{ t.id }}{% endblock %}
+{% block content %}
+<div class="top">
+  <div class="t"><span class="eyebrow">Transaction · {{ t.source }}</span><h1>#{{ t.id }}{% if t.reference %} <span class="muted mono" style="font-size:1rem;font-weight:400">{{ t.reference }}</span>{% endif %}</h1></div>
+  <div class="actions"><a class="btn sec" href="{{ url_for('whatif', tx=t.id) }}" id="whatif-link">Open in what-if</a><a class="btn sec" href="{{ url_for('alerts') }}">Back to alerts</a><a class="btn sec" href="{{ url_for('check') }}">Check another</a></div>
+</div>
+
+<div class="grid2">
+  <section class="panel">
+    <div class="verdict">
+      {% set col = {'high':'var(--alert)','medium':'var(--warn)','low':'var(--ok)'}[t.risk] %}
+      <div class="coin"><div class="gauge" style="--p:{{ t.probability*100 }};--gc:{{ col }}"><div><b style="color:{{ col }}">{{ t.probability|pct }}</b><span class="eyebrow">fraud prob.</span></div></div></div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="actions">{{ m.risk(t.risk) }} {{ m.status(t.status) }}</div>
+        <h2 id="decision">{{ 'Flagged for review' if t.flagged else 'Looks legitimate' }}</h2>
+        <dl class="dl">
+          <dt>Amount</dt><dd>{{ t.amount|num(2) }}</dd>
+          {% if t.card_id %}<dt>Card</dt><dd><a href="{{ url_for('card_detail', card_id=t.card_id) }}">{{ t.card_id }}</a></dd>{% endif %}
+          {% if t.rules %}<dt>Rules hit</dt><dd style="font-family:var(--f-body)">{% for r in t.rules|fromjson %}<span class="pill r-high">{{ r }}</span> {% endfor %}</dd>{% endif %}
+          <dt>Time</dt><dd>{{ t.time|num }} s</dd>
+          <dt>Threshold</dt><dd>{{ '%.3f'|format(thr) if thr else '—' }}</dd>
+          <dt>Scored by</dt><dd>{{ t.username }} · {{ t.created_at }} UTC</dd>
+          {% if t.reviewer %}<dt>Reviewed by</dt><dd>{{ t.reviewer }} · {{ t.reviewed_at }} UTC</dd>{% endif %}
+          {% if t.note %}<dt>Note</dt><dd style="font-family:var(--f-body)">{{ t.note }}</dd>{% endif %}
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="phead"><h2>Why this score</h2><span class="eyebrow">approximate</span></div>
+    <div class="reasons">
+      {% set mx = reasons[0].share if reasons else 1 %}
+      {% for r in reasons %}<div class="reason"><span class="mono">{{ r.feature }}</span><div class="t"><i style="width:{{ r.share / mx * 100 }}%"></i></div><span class="mono muted" style="text-align:right">{{ r.share }}%</span></div>
+      <p class="muted" style="font-size:.78rem;margin:-6px 0 2px 66px">{{ r.direction }} ({{ '%+.2f'|format(r.deviation) }} scaled)</p>{% endfor %}
+    </div>
+    <p class="muted" style="font-size:.78rem;margin-top:10px">Model importance × how far each value sits from typical. A guide for analysts, not an exact attribution.</p>
+  </section>
+</div>
+
+{% if t.flagged %}
+<section class="panel">
+  <div class="phead"><h2>Analyst review</h2><span class="eyebrow">recorded in the audit log</span></div>
+  <form method="post" action="{{ url_for('review', tid=t.id) }}" class="form">
+    {{ m.csrf() }}
+    <label for="note">Note (optional)<textarea id="note" name="note" maxlength="500" placeholder="e.g. Cardholder confirmed by phone they did not make this purchase.">{{ t.note or '' }}</textarea></label>
+    <div class="actions">
+      <button class="btn danger" name="decision" value="confirmed" id="confirm-fraud">Confirm fraud</button>
+      <button class="btn sec" name="decision" value="false_alarm" id="false-alarm">Mark false alarm</button>
+      {% if t.status != 'pending' %}<button class="btn sec" name="decision" value="pending">Reopen</button>{% endif %}
+    </div>
+  </form>
+</section>
+{% elif t.status in ('cleared', 'confirmed') %}
+<section class="panel">
+  <div class="phead"><h2>{{ 'Missed fraud' if t.status == 'confirmed' else 'Model cleared this' }}</h2><span class="eyebrow">feedback for retraining</span></div>
+  <form method="post" action="{{ url_for('review', tid=t.id) }}" class="form">
+    {{ m.csrf() }}
+    {% if t.status == 'cleared' %}
+    <p class="muted" style="font-size:.88rem">If the cardholder later disputed this, report it. It counts toward measured recall and teaches the model on the next retrain.</p>
+    <label for="note">Note (optional)<textarea id="note" name="note" maxlength="500" placeholder="e.g. Chargeback received 3 days later."></textarea></label>
+    <div class="actions"><button class="btn danger" name="decision" value="missed" id="report-missed">Report missed fraud</button></div>
+    {% else %}
+    <p class="muted" style="font-size:.88rem">Reported as fraud the model missed{% if t.note %}: {{ t.note }}{% endif %}.</p>
+    <div class="actions"><button class="btn sec" name="decision" value="pending">Undo report</button></div>
+    {% endif %}
+  </form>
+</section>
+{% endif %}
+{% endblock %}

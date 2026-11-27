@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ {'login':'Sign in','register':'Request access','setup':'Set up','2fa':'Two-factor code'}[mode] }}{% endblock %}
+{% block body %}
+<div class="auth">
+  <section class="art">
+    <canvas id="stream" aria-hidden="true"></canvas>
+    <div class="brand">{% with size=36 %}{% include "_cube.html" %}{% endwith %}<b>Fraud Sentinel</b></div>
+
+    <div class="scene" aria-hidden="true">
+      <div class="card3d" id="card3d">
+        <div class="face front">
+          <div class="card-row"><span class="chip"></span><span class="holo"></span></div>
+          <div class="pan">4532 0017 <span class="bad">0.17</span>% ••••</div>
+          <div class="card-meta"><span><small>Protected by</small>Fraud Sentinel</span><span><small>Recall</small>84.3%</span><span class="rings"><i></i><i></i></span></div>
+        </div>
+        <div class="face back">
+          <div class="strip"></div>
+          <div class="sig"><span></span><b>•••</b></div>
+          <p>Your password stays hashed. Even we can't read it, the same way this card's details stay hidden.</p>
+          <span class="stamp">Verified</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="copy">
+      <h1>Catch the rare swipe <em>that isn't theirs.</em></h1>
+      <p>Every dot is a transaction flying through the model. The red ones get caught at the gold frame.</p>
+    </div>
+    <div class="stats">
+      <div><b>0.993</b><span>ROC-AUC</span></div>
+      <div><b>84%</b><span>Fraud caught</span></div>
+      <div><b>0.3%</b><span>Traffic reviewed</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="formcard">
+    <form method="post" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <span class="eyebrow">{{ {'login':'Welcome back','register':'New analyst','setup':'First run','2fa':'Step 2 of 2'}[mode] }}</span>
+        <h1>{{ {'login':'Sign in to the vault','register':'Request access','setup':'Create the admin account','2fa':'Enter your 6-digit code'}[mode] }}</h1>
+        {% if mode == 'setup' %}<p class="muted" style="font-size:.9rem">No users exist yet. This account will manage users, thresholds and the audit log.</p>{% endif %}
+        {% if mode == '2fa' %}<p class="muted" style="font-size:.9rem">Open your authenticator app (Google Authenticator, Microsoft Authenticator, Authy) and type the current code for Fraud Sentinel.</p>{% endif %}
+        {% if mode == 'register' %}<p class="muted" style="font-size:.9rem">An administrator approves new accounts before they can sign in.</p>{% endif %}
+      </div>
+
+      {% with msgs = get_flashed_messages(with_categories=true) %}{% for c, m in msgs %}<div class="msg {{ c }}">{{ m }}</div>{% endfor %}{% endwith %}
+      {% if error %}<div class="msg error" role="alert">{{ error }}</div>{% endif %}
+
+      {% if mode == '2fa' %}
+      <label for="code">Authentication code<input id="code" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" required autofocus class="mono" style="font-size:1.6rem;letter-spacing:.35em;text-align:center"></label>
+      <button class="btn" type="submit" id="submit">Verify and sign in</button>
+      <p class="alt"><a href="{{ url_for('login') }}">Use a different account</a></p>
+      {% else %}
+      {% if mode != 'login' %}<label for="full_name">Full name<input id="full_name" name="full_name" value="{{ request.form.full_name }}" autocomplete="name"></label>{% endif %}
+      <label for="username">Username<input id="username" name="username" value="{{ request.form.username }}" autocomplete="username" required autofocus></label>
+      <label for="password">Password
+        <span class="pwwrap"><input id="password" type="password" name="password" autocomplete="{{ 'current-password' if mode=='login' else 'new-password' }}" required><button type="button" data-toggle="password">Show</button></span>
+      </label>
+      {% if mode != 'login' %}
+      <label for="confirm">Confirm password<input id="confirm" type="password" name="confirm" autocomplete="new-password" required></label>
+      <p class="muted" style="font-size:.8rem">At least 8 characters, with letters and numbers.</p>
+      {% endif %}
+      <button class="btn" type="submit" id="submit">{{ {'login':'Sign in','register':'Request access','setup':'Create admin and continue'}[mode] }}</button>
+      {% if mode == 'login' %}<p class="alt">New analyst? <a href="{{ url_for('register') }}">Request access</a></p>
+      {% elif mode == 'register' %}<p class="alt">Already approved? <a href="{{ url_for('login') }}">Sign in</a></p>{% endif %}
+      {% endif %}
+    </form>
+    </div>
+  </section>
+</div>
+<script>
+document.querySelectorAll('[data-toggle]').forEach(function(b){b.onclick=function(){
+  var i=document.getElementById(b.dataset.toggle);var s=i.type==='password';i.type=s?'text':'password';b.textContent=s?'Hide':'Show';}});
+</script>
+{% endblock %}

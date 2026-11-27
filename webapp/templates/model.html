@@ -1,0 +1,81 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Model{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Manage</span><h1>Model</h1>
+<p class="muted">{{ metrics.best_model if metrics else (scorer.model_name if scorer else 'No model') }} · trained on {{ metrics.eda.source if metrics else '—' }}</p></div></div>
+
+{% if metrics %}
+{% set best = (metrics.results|selectattr('model','equalto',metrics.best_model)|list)[0] %}
+<section class="panel kpis">
+  <div class="kpi hot"><span class="eyebrow">Recall</span><span class="v">{{ best.recall|pct }}</span><span class="d">frauds caught on test set</span></div>
+  <div class="kpi"><span class="eyebrow">Precision</span><span class="v">{{ best.precision|pct }}</span><span class="d">alerts that were fraud</span></div>
+  <div class="kpi"><span class="eyebrow">ROC-AUC</span><span class="v">{{ '%.3f'|format(best.roc_auc) }}</span><span class="d">ranking, all thresholds</span></div>
+  <div class="kpi"><span class="eyebrow">PR-AUC</span><span class="v">{{ '%.3f'|format(best.pr_auc) }}</span><span class="d">ranking, rare class</span></div>
+  <div class="kpi"><span class="eyebrow">Test frauds</span><span class="v">{{ best.confusion.tp }}/{{ best.confusion.tp + best.confusion.fn }}</span><span class="d">{{ best.confusion.fp }} false alarms</span></div>
+</section>
+{% endif %}
+
+<div class="grid2">
+  <section class="panel">
+    <div class="phead"><h2>Model comparison</h2><span class="eyebrow">test set</span></div>
+    {% if metrics %}<div class="tw"><table><thead><tr><th>Model</th><th class="num">Recall</th><th class="num">Precision</th><th class="num">ROC-AUC</th><th class="num">PR-AUC</th></tr></thead>
+    <tbody>{% for r in metrics.results %}<tr><td>{{ r.model }}{% if r.model == metrics.best_model %} <span class="pill s-cleared">in use</span>{% endif %}</td>
+    <td class="num">{{ r.recall|pct }}</td><td class="num">{{ r.precision|pct }}</td><td class="num">{{ '%.3f'|format(r.roc_auc) }}</td><td class="num">{{ '%.3f'|format(r.pr_auc) }}</td></tr>{% endfor %}</tbody></table></div>
+    <p class="muted" style="font-size:.8rem;margin-top:12px">Backend: <b>{{ metrics.backend or 'scikit-learn' }}</b>{% if metrics.split and metrics.split.analyst_labels %} · {{ metrics.split.analyst_labels }} analyst labels used{% endif %}. Use real data by placing Kaggle <code>creditcard.csv</code> in <code>data/</code>.</p>
+    {% else %}<div class="empty">Run <code>python main.py</code> to train and generate metrics.</div>{% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="phead"><h2>Alert threshold</h2><span class="eyebrow mono">now {{ '%.3f'|format(thr) if thr else '—' }}</span></div>
+    <p class="muted" style="font-size:.88rem">Transactions at or above this probability are flagged. Lower catches more fraud with more false alarms; higher means fewer alerts but more missed fraud. Medium risk starts at half the threshold.</p>
+    {% if scorer %}
+      {% if g.user.role == 'admin' %}
+      <form method="post" action="{{ url_for('set_threshold') }}" class="form" style="margin-top:14px">
+        {{ m.csrf() }}
+        <label for="threshold">New threshold <span class="mono" id="thrv" style="color:var(--ink)">{{ '%.3f'|format(thr) }}</span>
+          <input type="range" id="threshold" name="threshold" min="0.01" max="0.95" step="0.005" value="{{ thr }}" oninput="document.getElementById('thrv').textContent=(+this.value).toFixed(3)"></label>
+        <div class="actions"><button class="btn" type="submit" id="save-thr">Save threshold</button>
+        <button class="btn sec" type="submit" name="reset" value="1">Reset to trained value ({{ '%.3f'|format(scorer.default_threshold) }})</button></div>
+      </form>
+      {% else %}<p class="msg info" style="margin-top:14px">Only administrators can change the threshold.</p>{% endif %}
+    {% endif %}
+  </section>
+</div>
+
+
+<div class="grid2">
+  <section class="panel" id="retrain">
+    <div class="phead"><h2>Retrain from analyst feedback</h2>{% if running %}<span class="pill s-pending">Running…</span>{% endif %}</div>
+    <p class="muted" style="font-size:.88rem">Every confirmed fraud, false alarm and missed fraud your team records becomes training data (weighted 3×). Retraining re-runs SMOTE, cross-validated threshold selection and model comparison, then puts the best model live without a restart. The current model is kept so you can switch back.</p>
+    <div class="kpis mini" style="margin:14px 0">
+      <div class="kpi hot"><span class="eyebrow">Confirmed fraud</span><span class="v">{{ labels.fraud }}</span></div>
+      <div class="kpi"><span class="eyebrow">False alarms</span><span class="v">{{ labels.legit }}</span></div>
+      <div class="kpi"><span class="eyebrow">Missed fraud</span><span class="v">{{ labels.missed }}</span></div>
+    </div>
+    {% if g.user.role == 'admin' %}
+    <div class="actions">
+      <form method="post" action="{{ url_for('retrain') }}">{{ m.csrf() }}<button class="btn" id="retrain-btn" {{ 'disabled' if running }}>{{ 'Retraining… (page refreshes)' if running else 'Retrain now' }}</button></form>
+      {% if has_prev %}<form method="post" action="{{ url_for('rollback') }}" onsubmit="return confirm('Switch back to the previous model?')">{{ m.csrf() }}<button class="btn sec" id="rollback-btn" {{ 'disabled' if running }}>Roll back to previous model</button></form>{% endif %}
+    </div>
+    <p class="muted" style="font-size:.78rem;margin-top:10px">Needs at least 5 reviewed transactions. Takes about 1–3 minutes on the numpy backend.</p>
+    {% else %}<p class="msg info">Only administrators can retrain.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <div class="phead"><h2>Run history</h2><span class="eyebrow">last 10</span></div>
+    {% if runs %}<div class="tw"><table><thead><tr><th>When (UTC)</th><th>Type</th><th>Status</th><th>Model</th><th class="num">Recall</th><th class="num">PR-AUC</th></tr></thead><tbody>
+    {% for r in runs %}<tr title="{{ r.message or '' }}"><td class="mono" style="font-size:.78rem">{{ r.started_at[5:16] }}</td><td>{{ r.kind|capitalize }}{% if r.labels %} <span class="muted">· {{ r.labels }} labels</span>{% endif %}</td>
+    <td><span class="pill {{ {'done':'s-cleared','running':'s-pending','failed':'s-confirmed'}[r.status] }}">{{ r.status|capitalize }}</span></td>
+    <td>{{ r.best_model or '—' }}</td><td class="num">{{ r.recall|pct if r.recall is not none else '—' }}</td><td class="num">{{ '%.3f'|format(r.pr_auc) if r.pr_auc is not none else '—' }}</td></tr>
+    {% if r.status == 'failed' and r.message %}<tr><td colspan="6" class="muted" style="font-size:.78rem">{{ r.message }}</td></tr>{% endif %}{% endfor %}
+    </tbody></table></div>{% else %}<div class="empty">No retraining runs yet.</div>{% endif %}
+  </section>
+</div>
+{% if metrics %}
+<section class="panel">
+  <div class="phead"><h2>Top features</h2><span class="eyebrow">model importance</span></div>
+  <div class="reasons" style="max-width:640px">{% set mx = metrics.feature_importance[0][1] %}
+  {% for f, v in metrics.feature_importance[:10] %}<div class="reason"><span class="mono">{{ f }}</span><div class="t"><i style="width:{{ v/mx*100 }}%"></i></div><span class="mono muted" style="text-align:right">{{ '%.1f'|format(v*100) }}%</span></div>{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

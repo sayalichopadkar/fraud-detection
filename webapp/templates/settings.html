@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Email alerts{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Manage · admin</span><h1>Email alerts</h1>
+<p class="muted">Send an email when a very high-risk transaction is scored and when a batch finishes. In-app notifications always work, with or without email.</p></div></div>
+
+<div class="grid2">
+<section class="panel">
+  <form method="post" class="form">{{ m.csrf() }}
+    <label style="flex-direction:row;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" name="email_enabled" style="width:auto" {{ 'checked' if cfg.email_enabled }}> Send email alerts</label>
+    <div class="grid2e" style="gap:12px">
+      <label for="smtp_host">SMTP server<input id="smtp_host" name="smtp_host" value="{{ cfg.smtp_host }}" placeholder="smtp.gmail.com"></label>
+      <label for="smtp_port">Port<input id="smtp_port" name="smtp_port" value="{{ cfg.smtp_port }}" inputmode="numeric" placeholder="587"></label>
+      <label for="smtp_user">Username<input id="smtp_user" name="smtp_user" value="{{ cfg.smtp_user }}" autocomplete="off" placeholder="you@gmail.com"></label>
+      <label for="smtp_password">Password{% if has_password %} <span class="muted">(saved, leave empty to keep)</span>{% endif %}<input id="smtp_password" name="smtp_password" type="password" autocomplete="new-password"></label>
+      <label for="smtp_from">From address<input id="smtp_from" name="smtp_from" value="{{ cfg.smtp_from }}" placeholder="alerts@yourbank.com"></label>
+      <label for="smtp_to">Send alerts to<input id="smtp_to" name="smtp_to" value="{{ cfg.smtp_to }}" placeholder="fraud-team@yourbank.com, lead@yourbank.com"></label>
+      <label for="email_min_prob">Email when probability is at least<input id="email_min_prob" name="email_min_prob" value="{{ cfg.email_min_prob }}" class="mono" inputmode="decimal"></label>
+      <label style="flex-direction:row;align-items:center;gap:10px;color:var(--ink);align-self:end;padding-bottom:10px"><input type="checkbox" name="smtp_tls" style="width:auto" {{ 'checked' if cfg.smtp_tls }}> Use STARTTLS</label>
+    </div>
+    <div class="actions"><button class="btn" name="action" value="save" id="save-email">Save</button>
+      <button class="btn sec" name="action" value="test" id="test-email">Send test email</button></div>
+  </form>
+</section>
+<section class="panel">
+  <div class="phead"><h2>Setting up Gmail</h2></div>
+  <ol class="steps">
+    <li>Turn on 2-Step Verification on the Google account.</li>
+    <li>Create an <b>App password</b> (Google Account → Security → App passwords) and paste it as the password here. Your normal Gmail password won't work.</li>
+    <li>Server <code>smtp.gmail.com</code>, port <code>587</code>, STARTTLS on.</li>
+    <li>Click <b>Send test email</b>. The result shows under Notifications.</li>
+  </ol>
+  <p class="muted" style="font-size:.8rem;margin-top:14px">The password is stored in this app's local database, so use an app password you can revoke, not your main one. At most one alert email is sent every 30 seconds.</p>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Monitoring{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Insight · from analyst reviews</span><h1>Model monitoring</h1>
+<p class="muted">How the model is doing on real traffic, measured from what your team confirmed, dismissed or reported as missed.</p></div></div>
+
+<section class="panel kpis">
+  <div class="kpi"><span class="eyebrow">Live precision</span><span class="v">{{ precision|pct if precision is not none else '—' }}</span><span class="d">{{ tot.tp }} fraud / {{ tot.tp + tot.fp }} reviewed alerts</span></div>
+  <div class="kpi hot"><span class="eyebrow">Est. recall</span><span class="v">{{ recall|pct if recall is not none else '—' }}</span><span class="d">{{ tot.fn }} missed fraud reported</span></div>
+  <div class="kpi"><span class="eyebrow">Scored</span><span class="v">{{ tot.n|num }}</span><span class="d">{{ tot.flagged|num }} flagged</span></div>
+  <div class="kpi"><span class="eyebrow">Waiting</span><span class="v">{{ tot.pending }}</span><span class="d">alerts to review</span></div>
+  <div class="kpi"><span class="eyebrow">False alarms</span><span class="v">{{ tot.fp }}</span><span class="d">dismissed by analysts</span></div>
+</section>
+
+<div class="grid2">
+  <section class="panel">
+    <div class="phead"><h2>Health checks</h2><span class="eyebrow">automatic</span></div>
+    {% for name, rule, ok, val in checks %}
+    <div class="check"><span class="st {{ 'ok' if ok else ('bad' if ok is sameas false else '') }}">{{ '✓' if ok else ('!' if ok is sameas false else '–') }}</span>
+      <span><b>{{ name }}</b><div class="muted" style="font-size:.78rem">{{ rule }}</div></span><span class="mono" style="font-size:.85rem">{{ val }}</span></div>
+    {% endfor %}
+    <p class="muted" style="font-size:.78rem;margin-top:10px">A dash means there isn't enough reviewed data yet. Recall only counts fraud that someone reports as missed, so it is an upper estimate.</p>
+  </section>
+  <section class="panel">
+    <div class="phead"><h2>Score drift</h2><span class="eyebrow">share per score band · √ scale</span></div>
+    <div class="hist">{% for i in range(10) %}<div title="{{ i*10 }}–{{ i*10+10 }}%: recent {{ hist_recent[i] }}%, earlier {{ hist_older[i] }}%"><i style="height:{{ [(hist_recent[i] ** 0.5) * 10, 1]|max }}%"></i><i class="o" style="height:{{ [(hist_older[i] ** 0.5) * 10, 1]|max }}%"></i></div>{% endfor %}</div>
+    <div class="barlbl" style="grid-template-columns:repeat(10,1fr);padding:0">{% for i in range(10) %}<span>{{ i*10 }}%</span>{% endfor %}</div>
+    <div class="legend"><span><i style="background:var(--gold)"></i>Last 7 days ({{ n_recent|num }})</span><span><i style="background:var(--muted)"></i>Earlier ({{ n_older|num }})</span></div>
+    <p class="muted" style="font-size:.78rem;margin-top:10px">If the gold bars shift right compared with the grey ones, incoming traffic looks different from before. That's a sign to review alerts and retrain.</p>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="phead"><h2>Last 14 days</h2><span class="eyebrow">volume and outcomes</span></div>
+  <div class="bars">
+    {% for d in days %}<div class="bar" title="{{ d.d }}: {{ d.n }} scored, {{ d.f }} flagged">
+      <div class="n" style="height:{{ (d.n / max_n * 100) if d.n else 0 }}%">{% if d.f %}<div class="f" style="height:{{ [d.f / d.n * 100, 6]|max }}%"></div>{% endif %}</div>
+    </div>{% endfor %}
+  </div>
+  <div class="barlbl">{% for d in days %}<span>{{ d.d[3:] }}</span>{% endfor %}</div>
+  <div class="tw" style="margin-top:16px"><table><thead><tr><th>Day</th><th class="num">Scored</th><th class="num">Flagged</th><th class="num">Confirmed</th><th class="num">False alarms</th><th class="num">Missed</th><th class="num">Precision</th></tr></thead>
+  <tbody>{% for d in days|reverse if d.n %}<tr><td class="mono">{{ d.d }}</td><td class="num">{{ d.n }}</td><td class="num">{{ d.f }}</td><td class="num">{{ d.tp }}</td><td class="num">{{ d.fp }}</td><td class="num">{{ d.fn }}</td><td class="num">{{ d.prec|pct if d.prec is not none else '—' }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No transactions in the last 14 days.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<section class="panel">
+  <div class="phead"><h2>Rule performance</h2><a href="{{ url_for('rules_page') }}" style="font-size:.85rem">Manage rules</a></div>
+  {% if rule_perf %}<div class="tw"><table><thead><tr><th>Rule</th><th class="num">Hits</th><th class="num">Confirmed fraud</th><th class="num">False alarms</th><th class="num">Precision</th></tr></thead><tbody>
+  {% for r in rule_perf %}<tr class="{{ '' if r.active else 'rule-off' }}"><td>{{ r.name }}{% if not r.active %} <span class="muted">(off)</span>{% endif %}</td><td class="num">{{ r.hits }}</td><td class="num">{{ r.tp }}</td><td class="num">{{ r.fp }}</td>
+  <td class="num">{{ (r.tp / (r.tp + r.fp))|pct if r.tp + r.fp else '—' }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty">No rules yet.</div>{% endif %}
+</section>
+{% endblock %}

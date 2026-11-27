@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}All transactions{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Monitor</span><h1>All transactions</h1><p class="muted">{{ total|num }} scored, newest first.</p></div></div>
+<section class="panel">
+  {% if rows %}
+  <div class="tw"><table>
+    <thead><tr><th>Transaction</th><th>Probability</th><th></th><th>Risk</th><th class="num">Amount</th><th>Status</th><th>Source</th><th>Scored (UTC)</th></tr></thead>
+    <tbody>{% for t in rows %}<tr>
+      <td><a class="rowlink" href="{{ url_for('transaction', tid=t.id) }}">#{{ t.id }}</a><div class="muted mono" style="font-size:.72rem">{{ t.reference or '—' }}</div></td>
+      <td style="width:110px">{{ m.meter(t.probability, t.risk) }}</td><td class="num">{{ t.probability|pct }}</td>
+      <td>{{ m.risk(t.risk) }}</td><td class="num">{{ t.amount|num(2) }}</td><td>{{ m.status(t.status) }}</td>
+      <td class="muted">{{ t.source }} · {{ t.username }}</td><td class="mono muted" style="font-size:.78rem">{{ t.created_at }}</td>
+    </tr>{% endfor %}</tbody></table></div>
+  {{ m.pager(page, pages, '') }}
+  {% else %}<div class="empty"><b>No transactions yet</b><a class="btn sm" href="{{ url_for('check') }}">Check one</a></div>{% endif %}
+</section>
+{% endblock %}

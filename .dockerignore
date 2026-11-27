@@ -1,0 +1,5 @@
+__pycache__/
+instance/
+*.pyc
+.pytest_cache/
+data/creditcard.csv

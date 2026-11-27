@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Batch #{{ b.id }}{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Batch #{{ b.id }} · {{ b.username }}</span><h1>{{ b.filename }}</h1></div>
+  <div class="actions"><a class="btn sec" href="{{ url_for('batch') }}">All uploads</a><a class="btn" href="{{ url_for('batch_download', bid=b.id) }}" id="dl-results">Download scored CSV</a></div></div>
+<section class="panel kpis" style="grid-template-columns:repeat(4,1fr)">
+  <div class="kpi"><span class="eyebrow">Rows</span><span class="v">{{ b.rows|num }}</span><span class="d">scored</span></div>
+  <div class="kpi hot"><span class="eyebrow">High risk</span><span class="v">{{ dist.get('high',0)|num }}</span><span class="d">flagged for review</span></div>
+  <div class="kpi"><span class="eyebrow">Medium</span><span class="v">{{ dist.get('medium',0)|num }}</span><span class="d">watch list</span></div>
+  <div class="kpi"><span class="eyebrow">Low</span><span class="v">{{ dist.get('low',0)|num }}</span><span class="d">cleared</span></div>
+</section>
+<section class="panel">
+  <div class="phead"><h2>Flagged in this batch</h2><span class="eyebrow">top 100 by probability</span></div>
+  {% if rows %}<div class="tw"><table><thead><tr><th>Transaction</th><th>Probability</th><th></th><th class="num">Amount</th><th>Status</th></tr></thead>
+  <tbody>{% for t in rows %}<tr><td><a class="rowlink" href="{{ url_for('transaction', tid=t.id) }}">#{{ t.id }}</a> <span class="muted mono" style="font-size:.75rem">{{ t.reference or '' }}</span></td>
+  <td style="width:120px">{{ m.meter(t.probability, t.risk) }}</td><td class="num">{{ t.probability|pct }}</td><td class="num">{{ t.amount|num(2) }}</td><td>{{ m.status(t.status) }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty">No transactions in this batch crossed the threshold.</div>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Monitor</span><h1>Alert queue</h1><p class="muted">Flagged transactions, highest fraud probability first.</p></div></div>
+<section class="panel">
+  <div class="filters">
+    <div class="tabs">
+      {% for k, lbl in [('pending','Pending'),('confirmed','Confirmed fraud'),('false_alarm','False alarms'),('all','All')] %}
+      <a href="{{ url_for('alerts', status=k, risk=risk, q=q) }}" class="{{ 'on' if status==k }}">{{ lbl }} <span>{{ counts.get(k, 0) if k!='all' else counts.values()|sum }}</span></a>
+      {% endfor %}
+    </div>
+    <form method="get">
+      <input type="hidden" name="status" value="{{ status }}">
+      <select name="risk" aria-label="Risk filter"><option value="">Any risk</option><option value="high" {{ 'selected' if risk=='high' }}>High</option><option value="medium" {{ 'selected' if risk=='medium' }}>Medium</option></select>
+      <input name="q" value="{{ q }}" placeholder="Reference or #id" aria-label="Search">
+      <button class="btn sec" type="submit">Filter</button>
+    </form>
+  </div>
+  {% if rows %}
+  <div class="tw" style="margin-top:14px"><table>
+    <thead><tr><th>Transaction</th><th>Probability</th><th></th><th>Risk</th><th class="num">Amount</th><th>Status</th><th>Source</th><th></th></tr></thead>
+    <tbody>{% for t in rows %}<tr>
+      <td><a class="rowlink" href="{{ url_for('transaction', tid=t.id) }}">#{{ t.id }}</a><div class="muted mono" style="font-size:.72rem">{{ t.reference or '—' }}</div></td>
+      <td style="width:110px">{{ m.meter(t.probability, t.risk) }}</td>
+      <td class="num">{{ t.probability|pct }}</td>
+      <td>{{ m.risk(t.risk) }}</td>
+      <td class="num">{{ t.amount|num(2) }}</td>
+      <td>{{ m.status(t.status) }}</td>
+      <td class="muted">{{ t.source }} · {{ t.username }}</td>
+      <td>{% if t.status == 'pending' %}
+        <form method="post" action="{{ url_for('review', tid=t.id) }}" class="actions" style="flex-wrap:nowrap;gap:6px">{{ m.csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn danger sm" name="decision" value="confirmed" title="Confirm fraud">Fraud</button>
+          <button class="btn sec sm" name="decision" value="false_alarm" title="Mark false alarm">Not fraud</button></form>
+      {% else %}<a class="btn sec sm" href="{{ url_for('transaction', tid=t.id) }}">Open</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {{ m.pager(page, pages, 'status=' ~ status ~ '&risk=' ~ risk ~ '&q=' ~ q ~ '&') }}
+  {% else %}
+  <div class="empty"><b>{{ 'Queue is clear' if status=='pending' else 'Nothing here' }}</b><span>{{ 'Every flagged transaction has been reviewed.' if status=='pending' else 'No alerts match these filters.' }}</span></div>
+  {% endif %}
+</section>
+{% endblock %}

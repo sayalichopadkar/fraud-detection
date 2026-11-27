@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Monitor</span><h1>Notifications</h1>
+<p class="muted">High-risk alerts, batch results, blocked cards, missed fraud and model updates. Last 100.</p></div>
+{% if g.user.role == 'admin' %}<div class="actions"><a class="btn sec" href="{{ url_for('settings') }}">Email alerts settings</a></div>{% endif %}</div>
+<section class="panel">
+  {% for n in rows %}
+  <div class="notif {{ 'new' if n.id > (seen or 0) }}">
+    <span class="lv {{ n.level }}"></span>
+    <div><div style="font-size:.92rem">{{ n.message }}</div>
+      <div class="muted mono" style="font-size:.72rem;margin-top:3px">{{ n.kind }} · {{ n.created_at }} UTC{% if n.id > (seen or 0) %} · <b style="color:var(--gold)">new</b>{% endif %}</div></div>
+    {% if n.tx_id %}<a class="btn sec sm" href="{{ url_for('transaction', tid=n.tx_id) }}">Open</a>{% else %}<span></span>{% endif %}
+  </div>
+  {% else %}<div class="empty"><b>All quiet</b>Notifications appear when something needs attention.</div>{% endfor %}
+</section>
+{% endblock %}

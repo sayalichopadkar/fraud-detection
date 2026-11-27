@@ -1,0 +1,87 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}What-if explorer{% endblock %}
+{% block content %}
+<div class="top">
+  <div class="t"><span class="eyebrow">Score · interactive</span><h1>What-if explorer</h1>
+  <p class="muted">Starting from {{ base_label }}. Move the sliders to see how the fraud probability reacts. Nothing here is saved.</p></div>
+  <div class="actions">
+    <a class="btn sec" href="{{ url_for('whatif', sample='fraud') }}">Start from a fraud</a>
+    <a class="btn sec" href="{{ url_for('whatif', sample='legit') }}">Start from a normal one</a>
+  </div>
+</div>
+
+<div class="grid2">
+  <section class="panel">
+    <div class="phead"><h2>Adjust</h2><button class="btn sec sm" type="button" id="reset">Reset</button></div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="sl"><b>Amount</b><input type="range" id="s-Amount" min="0" max="{{ amount_max }}" step="0.01" value="{{ base.Amount }}"><output id="o-Amount">{{ base.Amount|num(2) }}</output></div>
+      <div class="sl"><b>Hour</b><input type="range" id="s-Hour" min="0" max="23" step="1" value="{{ hour }}"><output id="o-Hour">{{ hour }}:00</output></div>
+      <p class="eyebrow" style="margin-top:6px">Most influential features</p>
+      {% for s in sliders %}
+      <div class="sl"><b>{{ s.f }}</b><input type="range" id="s-{{ s.f }}" data-f="{{ s.f }}" min="{{ s.lo }}" max="{{ s.hi }}" step="0.01" value="{{ s.v }}"><output id="o-{{ s.f }}">{{ '%.2f'|format(s.v) }}</output></div>
+      {% endfor %}
+    </div>
+    <p class="muted" style="font-size:.78rem;margin-top:14px">Other features stay at their starting values. V1–V28 are anonymised components, so read this as "which signals push the score", not as real-world rules.</p>
+  </section>
+
+  <section class="panel">
+    <div class="verdict">
+      <div class="coin"><div class="gauge" id="gauge" style="--p:0;--gc:var(--ok)"><div><b id="prob">–</b><span class="eyebrow">fraud prob.</span></div></div></div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="actions"><span class="pill" id="risk">…</span></div>
+        <h2 id="verdict">Scoring…</h2>
+        <p class="muted mono" style="font-size:.8rem">threshold {{ '%.3f'|format(thr) }} · start <span id="startp">–</span></p>
+        <div id="rules"></div>
+      </div>
+    </div>
+    <div class="phead" style="margin-top:20px"><h2>Why</h2><span class="eyebrow">approximate</span></div>
+    <div class="reasons" id="reasons"></div>
+  </section>
+</div>
+<script>
+(function(){
+  var base={{ base_json|safe }}, csrf=document.querySelector('meta[name=csrf-token]').content;
+  var day=Math.floor(base.Time/86400)*86400, secs=base.Time%3600, startP=null, t=null, seq=0;
+  var inputs=[].slice.call(document.querySelectorAll('input[type=range]'));
+  function values(){
+    var v=Object.assign({},base);
+    v.Amount=+document.getElementById('s-Amount').value;
+    v.Time=day+(+document.getElementById('s-Hour').value)*3600+secs;
+    inputs.forEach(function(i){if(i.dataset.f)v[i.dataset.f]=+i.value});
+    return v;
+  }
+  function labels(){
+    document.getElementById('o-Amount').textContent=(+document.getElementById('s-Amount').value).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    document.getElementById('o-Hour').textContent=document.getElementById('s-Hour').value+':00';
+    inputs.forEach(function(i){if(i.dataset.f)document.getElementById('o-'+i.dataset.f).textContent=(+i.value).toFixed(2)});
+  }
+  function render(d){
+    var col={high:'var(--alert)',medium:'var(--warn)',low:'var(--ok)'}[d.risk];
+    var g=document.getElementById('gauge');g.style.setProperty('--p',d.probability*100);g.style.setProperty('--gc',col);
+    var p=document.getElementById('prob');p.textContent=(d.probability*100).toFixed(1)+'%';p.style.color=col;
+    var r=document.getElementById('risk');r.className='pill r-'+d.risk;r.textContent=d.risk.charAt(0).toUpperCase()+d.risk.slice(1);
+    document.getElementById('verdict').textContent=d.flagged?'Would be flagged':'Would pass';
+    if(startP===null){startP=d.probability;document.getElementById('startp').textContent=(startP*100).toFixed(1)+'%'}
+    var rl=document.getElementById('rules');rl.innerHTML='';
+    d.rules.forEach(function(n){var s=document.createElement('span');s.className='pill r-high';s.textContent='Rule: '+n;rl.appendChild(s);rl.appendChild(document.createTextNode(' '))});
+    var box=document.getElementById('reasons');box.innerHTML='';var mx=d.reasons.length?d.reasons[0].share:1;
+    d.reasons.forEach(function(x){
+      var w=document.createElement('div');w.className='reason';
+      var a=document.createElement('span');a.className='mono';a.textContent=x.feature;
+      var b=document.createElement('div');b.className='t';var i=document.createElement('i');i.style.width=(x.share/mx*100)+'%';b.appendChild(i);
+      var c=document.createElement('span');c.className='mono muted';c.style.textAlign='right';c.textContent=x.share+'%';
+      w.appendChild(a);w.appendChild(b);w.appendChild(c);box.appendChild(w);
+    });
+  }
+  function score(){
+    var my=++seq;
+    fetch('{{ url_for("whatif_score") }}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({values:values()})})
+      .then(function(r){return r.json()}).then(function(d){if(my===seq&&!d.error)render(d)});
+  }
+  inputs.forEach(function(i){i.addEventListener('input',function(){labels();clearTimeout(t);t=setTimeout(score,120)})});
+  var initial=inputs.map(function(i){return i.value});
+  document.getElementById('reset').onclick=function(){inputs.forEach(function(i,k){i.value=initial[k]});labels();score()};
+  score();
+})();
+</script>
+{% endblock %}

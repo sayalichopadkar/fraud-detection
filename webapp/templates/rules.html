@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Rules{% endblock %}
+{% block content %}
+<div class="top"><div class="t"><span class="eyebrow">Manage · rules engine</span><h1>Rules</h1>
+<p class="muted">Hard rules flag a transaction as high risk even when the model score is low. Use them for business policy ("review anything over 3,000") or for a fraud pattern you spotted before the model is retrained.</p></div></div>
+{% if error %}<div class="msg error" role="alert">{{ error }}</div>{% endif %}
+
+<section class="panel">
+  <div class="phead"><h2>Active rules</h2><span class="eyebrow">{{ rows|selectattr('active')|list|length }} on · {{ rows|length }} total</span></div>
+  {% if rows %}<div class="tw"><table><thead><tr><th>Name</th><th>Condition</th><th class="num">Hits</th><th>Created</th>{% if g.user.role == 'admin' %}<th>Actions</th>{% endif %}</tr></thead>
+  <tbody>{% for r in rows %}<tr class="{{ '' if r.active else 'rule-off' }}">
+    <td><b>{{ r.name }}</b>{% if not r.active %} <span class="muted">(off)</span>{% endif %}</td>
+    <td class="mono" style="font-size:.82rem">{{ describe_rule(r.conditions) }}</td>
+    <td class="num">{{ r.hits }}</td>
+    <td class="muted" style="font-size:.78rem">{{ r.username or 'system' }} · {{ r.created_at[:10] }}</td>
+    {% if g.user.role == 'admin' %}<td><form method="post" class="actions" style="gap:6px">{{ m.csrf() }}<input type="hidden" name="rule_id" value="{{ r.id }}">
+      <button class="btn sec sm" name="action" value="toggle">{{ 'Turn off' if r.active else 'Turn on' }}</button>
+      <button class="btn sec sm" name="action" value="delete" onclick="return confirm('Delete rule “{{ r.name }}”?')">Delete</button></form></td>{% endif %}
+  </tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty"><b>No rules yet</b>Rules apply to transactions scored after you create them.</div>{% endif %}
+</section>
+
+{% if g.user.role == 'admin' %}
+<section class="panel" style="max-width:820px">
+  <div class="phead"><h2>New rule</h2><span class="eyebrow">all conditions must match</span></div>
+  <form method="post" class="form">{{ m.csrf() }}<input type="hidden" name="action" value="create">
+    <label for="name">Name<input id="name" name="name" maxlength="60" placeholder="e.g. Late-night large purchase" value="{{ form.get('name','') }}" required></label>
+    {% for i in range(3) %}
+    <div class="cond">
+      <label for="field_{{ i }}">{{ 'Field' if i == 0 else 'AND field' }}<select id="field_{{ i }}" name="field_{{ i }}">{% if i %}<option value="">—</option>{% endif %}
+        {% for f in fields %}<option {{ 'selected' if form.get('field_%d'|format(i)) == f or (not form and i == 0 and f == 'Amount') }}>{{ f }}</option>{% endfor %}</select></label>
+      <label for="op_{{ i }}">Operator<select id="op_{{ i }}" name="op_{{ i }}">{% for o in ops %}<option {{ 'selected' if form.get('op_%d'|format(i), '>=') == o }}>{{ o }}</option>{% endfor %}</select></label>
+      <label for="value_{{ i }}">Value<input id="value_{{ i }}" name="value_{{ i }}" class="mono" inputmode="decimal" value="{{ form.get('value_%d'|format(i),'') }}" placeholder="{{ '3000' if i == 0 else '' }}"></label>
+    </div>
+    {% endfor %}
+    <p class="muted" style="font-size:.8rem"><b>Hour</b> is the hour of day (0–23) worked out from Time. Leave extra rows empty if you only need one condition.</p>
+    <div><button class="btn" type="submit" id="create-rule">Create rule</button></div>
+  </form>
+</section>
+{% else %}<p class="msg info">Only administrators can create or change rules.</p>{% endif %}
+{% endblock %}

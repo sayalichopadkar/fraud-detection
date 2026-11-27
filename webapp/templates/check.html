@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}
+{% block title %}Check transaction{% endblock %}
+{% block content %}
+<div class="top">
+  <div class="t"><span class="eyebrow">Score</span><h1>Check a transaction</h1>
+  <p class="muted">Enter the 30 model features. V1–V28 are the anonymised PCA components from the card network.</p></div>
+  <div class="actions">
+    <a class="btn sec" href="{{ url_for('check', sample='legit') }}" id="sample-legit">Load normal sample</a>
+    <a class="btn sec" href="{{ url_for('check', sample='fraud') }}" id="sample-fraud">Load fraud sample</a>
+  </div>
+</div>
+{% if error %}<div class="msg error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" class="panel form">
+  {{ m.csrf() }}
+  <div class="grid2e">
+    <div class="grid2e" style="gap:10px">
+      <label for="reference">Reference (optional)<input id="reference" name="reference" placeholder="e.g. TXN-48213" maxlength="64" value="{{ request.form.reference }}"></label>
+      <label for="card_id">Card ID (optional)<input id="card_id" name="card_id" placeholder="e.g. CARD-1023" maxlength="40" value="{{ request.form.card_id }}"></label>
+    </div>
+    <div class="grid2e" style="gap:10px">
+      <label for="Amount">Amount<input class="mono" id="Amount" name="Amount" value="{{ values.Amount }}" inputmode="decimal" required></label>
+      <label for="Time">Time (seconds since first txn)<input class="mono" id="Time" name="Time" value="{{ values.Time }}" inputmode="decimal" required></label>
+    </div>
+  </div>
+  <div class="phead" style="margin:6px 0 0"><span class="eyebrow">PCA components</span></div>
+  <div class="fields">
+    {% for f in feats if f not in ('Amount','Time') %}
+    <label for="{{ f }}">{{ f }}<input class="mono" id="{{ f }}" name="{{ f }}" value="{{ values[f] }}" inputmode="decimal" required></label>
+    {% endfor %}
+  </div>
+  <div class="actions"><button class="btn" type="submit" id="score">Score transaction</button><span class="muted" style="font-size:.82rem">Result is saved and, if flagged, added to the alert queue.</span></div>
+</form>
+{% endblock %}
